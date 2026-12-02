@@ -3,6 +3,12 @@ import type { CreateOfferDto } from './create-offer.dto.js';
 import type { UpdateOfferDto } from './update-offer.dto.js';
 import type { OfferDocument } from './offer.entity.js';
 
+export class OfferServiceError extends Error {
+  constructor(public readonly code: 'not-found' | 'forbidden' | 'empty-update', message: string) {
+    super(message);
+  }
+}
+
 export interface OfferService {
   create(data: CreateOfferDto): Promise<OfferDocument>;
   findById(id: string, viewerId?: string): Promise<OfferDocument | null>;
