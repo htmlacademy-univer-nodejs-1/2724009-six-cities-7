@@ -31,6 +31,8 @@ export class Application {
     private readonly userController: ControllerInterface,
     @inject(Component.FavoriteController)
     private readonly favoriteController: ControllerInterface,
+    @inject(Component.CommentController)
+    private readonly commentController: ControllerInterface,
   ) {}
 
   public async init(): Promise<void> {
@@ -89,6 +91,7 @@ export class Application {
       setHeaders: (response) => response.setHeader('X-Content-Type-Options', 'nosniff'),
     }));
     this.app.use('/offers', this.offerController.router);
+    this.app.use('/offers', this.commentController.router);
     this.app.use('/users', this.userController.router);
     this.app.use('/favorites', this.favoriteController.router);
   }

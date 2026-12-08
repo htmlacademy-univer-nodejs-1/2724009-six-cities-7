@@ -7,15 +7,14 @@ import type { Config } from '../../libs/config/config.interface.js';
 import { Controller } from '../../libs/rest/controller.js';
 import { HttpError } from '../../libs/rest/http-error.js';
 import type { SessionStore } from '../../libs/rest/session-store.js';
+import { ValidateDtoMiddleware } from '../../libs/rest/validate-dto.middleware.js';
 import { Component } from '../../types/component.js';
 import { AVATAR_ROUTE, getAvatarExtension, removeAvatar, saveAvatar, uploadAvatar } from './avatar-upload.js';
-import type { CreateUserDto } from './create-user.dto.js';
-import type { LoginUserDto } from './login-user.dto.js';
+import { CreateUserRequestDto } from './create-user.dto.js';
+import { LoginUserDto } from './login-user.dto.js';
 import type { UserService } from './user-service.interface.js';
 import type { UserDocument } from './user.entity.js';
 import { UserResponse } from './user.response.js';
-
-type RegisterUserForm = Omit<CreateUserDto, 'avatarUrl'>;
 
 @injectable()
 export class UserController extends Controller {
@@ -25,25 +24,18 @@ export class UserController extends Controller {
     @inject(Component.SessionStore) private readonly sessionStore: SessionStore,
   ) {
     super();
-    this.addRoute({ method: 'post', path: '/', middleware: [this.prepareRegistration.bind(this)], handler: this.register });
-    this.addRoute({ method: 'post', path: '/login', handler: this.login });
+    this.addRoute({
+      method: 'post',
+      path: '/',
+      middleware: [{ execute: this.prepareRegistration.bind(this) }, new ValidateDtoMiddleware(CreateUserRequestDto)],
+      handler: this.create,
+    });
+    this.addRoute({ method: 'post', path: '/login', middleware: [new ValidateDtoMiddleware(LoginUserDto)], handler: this.login });
     this.addRoute({ method: 'get', path: '/login', handler: this.checkSession });
     this.addRoute({ method: 'delete', path: '/login', handler: this.logout });
   }
 
   private prepareRegistration(request: Request, response: Response, next: NextFunction): void {
-    const authorization = request.get('authorization');
-
-    if (authorization !== undefined) {
-      if (this.sessionStore.getUserId(authorization)) {
-        response.status(StatusCodes.FORBIDDEN).json({ message: 'Выйди из текущей сессии перед регистрацией' });
-      } else {
-        this.unauthorized(response);
-      }
-
-      return;
-    }
-
     if (!request.is('multipart/form-data')) {
       response.status(StatusCodes.UNSUPPORTED_MEDIA_TYPE).json({ message: 'Ожидается multipart/form-data' });
       return;
@@ -63,18 +55,11 @@ export class UserController extends Controller {
     });
   }
 
-  private async register(
-    request: Request<Request['params'], unknown, RegisterUserForm | undefined>,
+  private async create(
+    request: Request<Request['params'], unknown, CreateUserRequestDto>,
     response: Response,
   ): Promise<void> {
-    const { name, email, password, type } = request.body ?? {};
-
-    if (typeof name !== 'string' || typeof email !== 'string' || typeof password !== 'string'
-      || (type !== 'regular' && type !== 'pro')) {
-      response.status(StatusCodes.BAD_REQUEST).json({ message: 'Укажи name, email, password и тип regular или pro' });
-      return;
-    }
-
+    const { name, email, password, type } = request.body;
     const avatar = request.file;
     const extension = avatar && getAvatarExtension(avatar);
 
@@ -115,17 +100,10 @@ export class UserController extends Controller {
   }
 
   private async login(
-    request: Request<Request['params'], unknown, LoginUserDto | undefined>,
+    request: Request<Request['params'], unknown, LoginUserDto>,
     response: Response,
   ): Promise<void> {
-    const { email, password } = request.body ?? {};
-
-    if (typeof email !== 'string' || typeof password !== 'string') {
-      response.status(StatusCodes.BAD_REQUEST).json({ message: 'Укажи email и пароль в теле запроса' });
-      return;
-    }
-
-    const user = await this.userService.verifyCredentials({ email, password }, this.config.get('SALT'));
+    const user = await this.userService.verifyCredentials(request.body, this.config.get('SALT'));
 
     if (!user) {
       this.unauthorized(response, 'Неверный email или пароль');
@@ -158,7 +136,8 @@ export class UserController extends Controller {
   }
 
   private logout(request: Request, response: Response): void {
-    if (!this.sessionStore.revoke(request.get('authorization'))) {
+    const authorization = request.get('authorization');
+    if (authorization !== undefined && !this.sessionStore.revoke(authorization)) {
       this.unauthorized(response);
       return;
     }

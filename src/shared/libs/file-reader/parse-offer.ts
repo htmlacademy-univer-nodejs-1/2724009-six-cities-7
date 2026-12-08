@@ -1,14 +1,8 @@
-import type { Amenity, City, HousingType, Offer, User } from '../../../types/index.js';
-
-const CITIES: readonly City[] = [
-  'Paris', 'Cologne', 'Brussels', 'Amsterdam', 'Hamburg', 'Dusseldorf',
-];
-const HOUSING_TYPES: readonly HousingType[] = ['apartment', 'house', 'room', 'hotel'];
-const USER_TYPES: readonly User['type'][] = ['regular', 'pro'];
-const AMENITIES: readonly Amenity[] = [
-  'Breakfast', 'Air conditioning', 'Laptop friendly workspace',
-  'Baby seat', 'Washer', 'Towels', 'Fridge',
-];
+import { AMENITIES } from '../../../types/amenity.type.js';
+import { CITIES } from '../../../types/city.type.js';
+import { HOUSING_TYPES } from '../../../types/housing-type.type.js';
+import type { Offer } from '../../../types/offer.type.js';
+import { USER_TYPES } from '../../../types/user.type.js';
 
 type Limits = {
   min: number;

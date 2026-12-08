@@ -1,3 +1,11 @@
-import type { CreateUserDto } from './create-user.dto.js';
+import { Transform } from 'class-transformer';
+import { IsEmail, Length } from 'class-validator';
 
-export type LoginUserDto = Pick<CreateUserDto, 'email' | 'password'>;
+export class LoginUserDto {
+  @Transform(({ value }) => typeof value === 'string' ? value.trim().toLowerCase() : value)
+  @IsEmail()
+  public email!: string;
+
+  @Length(6, 12)
+  public password!: string;
+}

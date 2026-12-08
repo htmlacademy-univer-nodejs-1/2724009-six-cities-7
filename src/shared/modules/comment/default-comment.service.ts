@@ -1,7 +1,7 @@
 import { isObjectIdOrHexString, Types, type Model } from 'mongoose';
 import { inject, injectable } from 'inversify';
 import { Component } from '../../types/component.js';
-import type { OfferService } from '../offer/offer-service.interface.js';
+import { OfferServiceError, type OfferService } from '../offer/offer-service.interface.js';
 import type { CommentDocument, CommentEntity } from './comment.entity.js';
 import type { CreateCommentDto } from './create-comment.dto.js';
 import type { CommentService } from './comment-service.interface.js';
@@ -27,7 +27,7 @@ export class DefaultCommentService implements CommentService {
 
   public async create(data: CreateCommentDto): Promise<CommentDocument> {
     if (!await this.offerService.findById(data.offer)) {
-      throw new Error('Предложение не найдено');
+      throw new OfferServiceError('not-found', 'Предложение не найдено');
     }
 
     const comment = await this.commentModel.create({
