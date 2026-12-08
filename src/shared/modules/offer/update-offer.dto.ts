@@ -1,3 +1,3 @@
-import type { CreateOfferDto } from './create-offer.dto.js';
+import type { OfferFieldsDto } from './offer-fields.dto.js';
 
-export type UpdateOfferDto = Partial<Omit<CreateOfferDto, 'author' | 'publishedAt'>>;
+export type UpdateOfferDto = Partial<OfferFieldsDto>;

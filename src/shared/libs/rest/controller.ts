@@ -10,7 +10,8 @@ export abstract class Controller implements ControllerInterface {
   public readonly router = express.Router();
 
   protected addRoute({ method, path, middleware = [], handler }: Route): void {
-    this.router[method](path, ...middleware, asyncHandler(handler.bind(this)));
+    const callbacks = middleware.map((item) => asyncHandler(item.execute.bind(item)));
+    this.router[method](path, ...callbacks, asyncHandler(handler.bind(this)));
   }
 
   protected ok<T>(response: Response<T>, data: T): void {

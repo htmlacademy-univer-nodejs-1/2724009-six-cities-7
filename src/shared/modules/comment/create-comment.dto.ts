@@ -1,6 +1,16 @@
-import type { Comment } from '../../../types/comment.type.js';
+import { IsNumber, Length, Max, Min } from 'class-validator';
 
-export type CreateCommentDto = Pick<Comment, 'text' | 'rating'> & {
+export class CreateCommentRequestDto {
+  @Length(5, 1024)
+  public text!: string;
+
+  @IsNumber()
+  @Min(1)
+  @Max(5)
+  public rating!: number;
+}
+
+export type CreateCommentDto = CreateCommentRequestDto & {
   author: string;
   offer: string;
 };

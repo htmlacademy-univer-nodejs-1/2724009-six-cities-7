@@ -1,9 +1,9 @@
 import type { Request, Response } from 'express';
 import { StatusCodes } from 'http-status-codes';
 import { inject, injectable } from 'inversify';
-import { isObjectIdOrHexString } from 'mongoose';
 import { Controller } from '../../libs/rest/controller.js';
 import type { SessionStore } from '../../libs/rest/session-store.js';
+import { ValidateObjectIdMiddleware } from '../../libs/rest/validate-object-id.middleware.js';
 import { Component } from '../../types/component.js';
 import type { UserService } from '../user/user-service.interface.js';
 import { OfferPreviewResponse } from './offer-preview.response.js';
@@ -18,13 +18,14 @@ export class FavoriteController extends Controller {
     @inject(Component.SessionStore) private readonly sessionStore: SessionStore,
   ) {
     super();
+    const validateOfferId = new ValidateObjectIdMiddleware('offerId');
     this.addRoute({ method: 'get', path: '/', handler: this.index });
-    this.addRoute({ method: 'put', path: '/:offerId', handler: this.add });
-    this.addRoute({ method: 'delete', path: '/:offerId', handler: this.remove });
+    this.addRoute({ method: 'put', path: '/:offerId', middleware: [validateOfferId], handler: this.create });
+    this.addRoute({ method: 'delete', path: '/:offerId', middleware: [validateOfferId], handler: this.delete });
   }
 
   private async index(request: Request, response: Response): Promise<void> {
-    const userId = this.getUserId(request, response);
+    const userId = await this.getUserId(request, response);
 
     if (!userId) {
       return;
@@ -34,14 +35,13 @@ export class FavoriteController extends Controller {
     this.ok(response, OfferPreviewResponse.fromOffers(offers));
   }
 
-  private async add(request: Request, response: Response): Promise<void> {
-    const target = this.getTarget(request, response);
-
-    if (!target) {
+  private async create(request: Request, response: Response): Promise<void> {
+    const userId = await this.getUserId(request, response);
+    if (!userId) {
       return;
     }
 
-    const { userId, offerId } = target;
+    const { offerId } = request.params;
 
     if (!await this.offerService.findById(offerId)) {
       this.offerNotFound(response);
@@ -65,14 +65,13 @@ export class FavoriteController extends Controller {
     this.ok(response, OfferResponse.fromOffer(offer));
   }
 
-  private async remove(request: Request, response: Response): Promise<void> {
-    const target = this.getTarget(request, response);
-
-    if (!target) {
+  private async delete(request: Request, response: Response): Promise<void> {
+    const userId = await this.getUserId(request, response);
+    if (!userId) {
       return;
     }
 
-    const { userId, offerId } = target;
+    const { offerId } = request.params;
 
     if (!await this.offerService.findById(offerId)) {
       this.offerNotFound(response);
@@ -87,32 +86,16 @@ export class FavoriteController extends Controller {
     this.noContent(response);
   }
 
-  private getUserId(request: Request, response: Response): string | undefined {
+  private async getUserId(request: Request, response: Response): Promise<string | undefined> {
     response.set('Cache-Control', 'no-store');
-    const userId = this.sessionStore.getUserId(request.get('authorization'));
-
-    if (!userId) {
+    const authorization = request.get('authorization');
+    const userId = this.sessionStore.getUserId(authorization);
+    if (authorization !== undefined && !userId) {
       this.unauthorized(response);
-    }
-
-    return userId;
-  }
-
-  private getTarget(request: Request, response: Response): { userId: string; offerId: string } | undefined {
-    const userId = this.getUserId(request, response);
-
-    if (!userId) {
       return undefined;
     }
 
-    const { offerId } = request.params;
-
-    if (!isObjectIdOrHexString(offerId)) {
-      response.status(StatusCodes.BAD_REQUEST).json({ message: 'Некорректный идентификатор предложения' });
-      return undefined;
-    }
-
-    return { userId, offerId };
+    return userId ?? this.userService.getGuestId();
   }
 
   private offerNotFound(response: Response): void {

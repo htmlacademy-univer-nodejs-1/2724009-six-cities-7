@@ -19,6 +19,7 @@ import { FavoriteController } from './shared/modules/offer/favorite.controller.j
 import { OfferController } from './shared/modules/offer/offer.controller.js';
 import { DefaultCommentService, CommentModel } from './shared/modules/comment/index.js';
 import type { CommentEntity, CommentService } from './shared/modules/comment/index.js';
+import { CommentController } from './shared/modules/comment/comment.controller.js';
 import { Component } from './shared/types/component.js';
 
 export const container = new Container();
@@ -36,4 +37,5 @@ container.bind<OfferService>(Component.OfferService).to(DefaultOfferService).inS
 container.bind<ControllerInterface>(Component.OfferController).to(OfferController).inSingletonScope();
 container.bind<ControllerInterface>(Component.FavoriteController).to(FavoriteController).inSingletonScope();
 container.bind<CommentService>(Component.CommentService).to(DefaultCommentService).inSingletonScope();
+container.bind<ControllerInterface>(Component.CommentController).to(CommentController).inSingletonScope();
 container.bind<Application>(Component.Application).to(Application).inSingletonScope();

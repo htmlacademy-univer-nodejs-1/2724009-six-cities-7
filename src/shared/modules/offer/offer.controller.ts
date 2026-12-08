@@ -1,19 +1,22 @@
 import type { Request, Response } from 'express';
 import { StatusCodes } from 'http-status-codes';
 import { inject, injectable } from 'inversify';
-import { Error as MongooseError, isObjectIdOrHexString } from 'mongoose';
-import type { City } from '../../../types/city.type.js';
+import { Error as MongooseError } from 'mongoose';
+import { CITIES } from '../../../types/city.type.js';
 import { Controller } from '../../libs/rest/controller.js';
 import { HttpError } from '../../libs/rest/http-error.js';
 import type { SessionStore } from '../../libs/rest/session-store.js';
+import { ValidateDtoMiddleware } from '../../libs/rest/validate-dto.middleware.js';
+import { ValidateObjectIdMiddleware } from '../../libs/rest/validate-object-id.middleware.js';
 import { Component } from '../../types/component.js';
-import type { CreateOfferRequestDto, CreateOfferDto } from './create-offer.dto.js';
+import type { UserService } from '../user/user-service.interface.js';
+import { CreateOfferRequestDto, type CreateOfferDto } from './create-offer.dto.js';
+import { OfferFieldsDto } from './offer-fields.dto.js';
 import { OfferServiceError, type OfferService } from './offer-service.interface.js';
 import type { UpdateOfferDto } from './update-offer.dto.js';
 import { OfferPreviewResponse } from './offer-preview.response.js';
 import { OfferResponse } from './offer.response.js';
 
-const CITIES: readonly City[] = ['Paris', 'Cologne', 'Brussels', 'Amsterdam', 'Hamburg', 'Dusseldorf'];
 const OFFER_ERROR_STATUS = {
   'not-found': StatusCodes.NOT_FOUND,
   forbidden: StatusCodes.FORBIDDEN,
@@ -25,14 +28,26 @@ export class OfferController extends Controller {
   constructor(
     @inject(Component.OfferService) private readonly offerService: OfferService,
     @inject(Component.SessionStore) private readonly sessionStore: SessionStore,
+    @inject(Component.UserService) private readonly userService: UserService,
   ) {
     super();
+    const validateOfferId = new ValidateObjectIdMiddleware('offerId');
     this.addRoute({ method: 'get', path: '/', handler: this.index });
-    this.addRoute({ method: 'post', path: '/', handler: this.create });
+    this.addRoute({
+      method: 'post',
+      path: '/',
+      middleware: [new ValidateDtoMiddleware(CreateOfferRequestDto)],
+      handler: this.create,
+    });
     this.addRoute({ method: 'get', path: '/premium', handler: this.premium });
-    this.addRoute({ method: 'get', path: '/:offerId', handler: this.show });
-    this.addRoute({ method: 'patch', path: '/:offerId', handler: this.update });
-    this.addRoute({ method: 'delete', path: '/:offerId', handler: this.remove });
+    this.addRoute({ method: 'get', path: '/:offerId', middleware: [validateOfferId], handler: this.show });
+    this.addRoute({
+      method: 'patch',
+      path: '/:offerId',
+      middleware: [validateOfferId, new ValidateDtoMiddleware(OfferFieldsDto, true)],
+      handler: this.update,
+    });
+    this.addRoute({ method: 'delete', path: '/:offerId', middleware: [validateOfferId], handler: this.delete });
   }
 
   private async index(request: Request, response: Response): Promise<void> {
@@ -85,11 +100,6 @@ export class OfferController extends Controller {
 
     const { offerId } = request.params;
 
-    if (!isObjectIdOrHexString(offerId)) {
-      response.status(StatusCodes.BAD_REQUEST).json({ message: 'Некорректный идентификатор предложения' });
-      return;
-    }
-
     const offer = await this.offerService.findById(offerId, viewerId);
 
     if (!offer) {
@@ -101,39 +111,18 @@ export class OfferController extends Controller {
   }
 
   private async create(
-    request: Request<Request['params'], unknown, CreateOfferRequestDto | undefined>,
+    request: Request<Request['params'], unknown, CreateOfferRequestDto>,
     response: Response,
   ): Promise<void> {
-    const author = this.sessionStore.getUserId(request.get('authorization'));
-
-    if (!author) {
-      this.unauthorized(response);
-      return;
-    }
-
-    const body = request.body;
-    const publishedAt = new Date(typeof body?.publishedAt === 'string' ? body.publishedAt : NaN);
-
-    if (!body || Number.isNaN(publishedAt.getTime())) {
-      response.status(StatusCodes.BAD_REQUEST).json({ message: 'Передай JSON с датой публикации publishedAt' });
+    const viewerId = this.getViewerId(request, response);
+    if (viewerId === null) {
       return;
     }
 
     const data: CreateOfferDto = {
-      title: body.title,
-      description: body.description,
-      publishedAt,
-      city: body.city,
-      previewImage: body.previewImage,
-      images: body.images,
-      isPremium: body.isPremium,
-      type: body.type,
-      roomCount: body.roomCount,
-      guestCount: body.guestCount,
-      price: body.price,
-      amenities: body.amenities,
-      location: body.location,
-      author,
+      ...request.body,
+      publishedAt: new Date(request.body.publishedAt),
+      author: viewerId ?? await this.userService.getGuestId(),
     };
 
     try {
@@ -151,24 +140,17 @@ export class OfferController extends Controller {
   }
 
   private async update(
-    request: Request<Request['params'], unknown, UpdateOfferDto | undefined>,
+    request: Request<Request['params'], unknown, UpdateOfferDto>,
     response: Response,
   ): Promise<void> {
-    const target = this.getWriteTarget(request, response);
-
-    if (!target) {
-      return;
-    }
-
-    const body = request.body;
-
-    if (!body || typeof body !== 'object' || Array.isArray(body) || 'publishedAt' in body) {
-      response.status(StatusCodes.BAD_REQUEST).json({ message: 'Передай JSON с изменяемыми полями. Дата публикации сохраняется.' });
+    const viewerId = this.getViewerId(request, response);
+    if (viewerId === null) {
       return;
     }
 
     try {
-      const offer = await this.offerService.updateById(target.offerId, target.authorId, body);
+      const authorId = viewerId ?? await this.userService.getGuestId();
+      const offer = await this.offerService.updateById(request.params.offerId, authorId, request.body);
 
       if (!offer) {
         response.status(StatusCodes.NOT_FOUND).json({ message: 'Предложение не найдено' });
@@ -181,37 +163,19 @@ export class OfferController extends Controller {
     }
   }
 
-  private async remove(request: Request, response: Response): Promise<void> {
-    const target = this.getWriteTarget(request, response);
-
-    if (!target) {
+  private async delete(request: Request, response: Response): Promise<void> {
+    const viewerId = this.getViewerId(request, response);
+    if (viewerId === null) {
       return;
     }
 
     try {
-      await this.offerService.deleteById(target.offerId, target.authorId);
+      const authorId = viewerId ?? await this.userService.getGuestId();
+      await this.offerService.deleteById(request.params.offerId, authorId);
       this.noContent(response);
     } catch (error) {
       throw this.toWriteError(error);
     }
-  }
-
-  private getWriteTarget(request: Request, response: Response): { offerId: string; authorId: string } | undefined {
-    const authorId = this.sessionStore.getUserId(request.get('authorization'));
-
-    if (!authorId) {
-      this.unauthorized(response);
-      return undefined;
-    }
-
-    const { offerId } = request.params;
-
-    if (!isObjectIdOrHexString(offerId)) {
-      response.status(StatusCodes.BAD_REQUEST).json({ message: 'Некорректный идентификатор предложения' });
-      return undefined;
-    }
-
-    return { offerId, authorId };
   }
 
   private toWriteError(error: unknown): unknown {
