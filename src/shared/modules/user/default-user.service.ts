@@ -1,8 +1,10 @@
+import { timingSafeEqual } from 'node:crypto';
 import { isObjectIdOrHexString, Types, type Model } from 'mongoose';
 import { inject, injectable } from 'inversify';
 import { hashPassword } from '../../helpers/hash-password.js';
 import { Component } from '../../types/component.js';
 import type { CreateUserDto } from './create-user.dto.js';
+import type { LoginUserDto } from './login-user.dto.js';
 import type { UserDocument, UserEntity } from './user.entity.js';
 import type { UserService } from './user-service.interface.js';
 
@@ -14,6 +16,7 @@ export class DefaultUserService implements UserService {
   ) {}
 
   public async create(data: CreateUserDto, salt: string): Promise<UserDocument> {
+    await this.userModel.init();
     const password = await hashPassword(data.password, salt);
 
     return this.userModel.create({
@@ -36,6 +39,15 @@ export class DefaultUserService implements UserService {
 
   public async findByEmail(email: string): Promise<UserDocument | null> {
     return this.userModel.findOne({ email: email.trim().toLowerCase() }).exec();
+  }
+
+  public async verifyCredentials({ email, password }: LoginUserDto, salt: string): Promise<UserDocument | null> {
+    const user = await this.userModel.findOne({ email: email.trim().toLowerCase() }).select('+password').exec();
+    const actual = Buffer.from(await hashPassword(password, salt), 'hex');
+    const expected = user ? Buffer.from(user.password, 'hex') : Buffer.alloc(actual.length);
+    const matches = expected.length === actual.length && timingSafeEqual(actual, expected);
+
+    return user && matches ? this.findById(user._id.toString()) : null;
   }
 
   public async addFavoriteOffer(userId: string, offerId: string): Promise<UserDocument | null> {

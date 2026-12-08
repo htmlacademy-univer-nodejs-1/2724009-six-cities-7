@@ -7,7 +7,7 @@ import type { UserService } from '../user/user-service.interface.js';
 import type { CreateOfferDto } from './create-offer.dto.js';
 import type { UpdateOfferDto } from './update-offer.dto.js';
 import type { OfferDocument, OfferEntity } from './offer.entity.js';
-import type { OfferService } from './offer-service.interface.js';
+import { OfferServiceError, type OfferService } from './offer-service.interface.js';
 
 const DEFAULT_LIMIT = 60;
 const PREMIUM_LIMIT = 3;
@@ -104,13 +104,13 @@ export class DefaultOfferService implements OfferService {
       .filter(([key, value]) => UPDATE_FIELDS.includes(key) && value !== undefined));
 
     if (Object.keys(fields).length === 0) {
-      throw new Error('Необходимо передать изменяемые поля предложения');
+      throw new OfferServiceError('empty-update', 'Необходимо передать изменяемые поля предложения');
     }
 
     const offer = await this.offerModel.findOneAndUpdate(
       { _id: id, author: authorId },
       { $set: fields },
-      { new: true },
+      { new: true, runValidators: true },
     ).populate('author', 'name email avatarUrl type').exec();
 
     if (offer) {
@@ -146,11 +146,11 @@ export class DefaultOfferService implements OfferService {
     const offer = await this.offerModel.findById(id).select('author').exec();
 
     if (!offer) {
-      throw new Error('Предложение не найдено');
+      throw new OfferServiceError('not-found', 'Предложение не найдено');
     }
 
     if (offer.author.toString() !== authorId) {
-      throw new Error('Изменять и удалять предложение может только его автор');
+      throw new OfferServiceError('forbidden', 'Изменять и удалять предложение может только его автор');
     }
   }
 

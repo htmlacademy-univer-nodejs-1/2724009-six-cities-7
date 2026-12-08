@@ -8,7 +8,8 @@ info:
 
     Авторизация выполняется по сессионному токену в заголовке
     `Authorization: Bearer <token>`. Токен выдаётся при входе и становится
-    недействительным после завершения сессии.
+    недействительным после завершения сессии. Сессия действует один час
+    и хранится в памяти до перезапуска сервера.
 
     Публичные ресурсы доступны без токена. В запросах с токеном сервер проверяет
     его и учитывает пользователя при вычислении isFavorite. Для анонимного
@@ -71,8 +72,8 @@ paths:
       summary: Создать предложение
       description: |-
         Доступно только авторизованным клиентам. Автор определяется по токену,
-        commentCount устанавливается в 0. Новое предложение изначально не добавлено
-        в избранное. Эти поля не принимаются в теле запроса.
+        rating и commentCount устанавливаются в 0. Новое предложение изначально
+        не добавлено в избранное. Эти поля отсутствуют в схеме запроса.
       operationId: createOffer
       requestBody:
         required: true
@@ -94,7 +95,6 @@ paths:
                 - /img/apartment-05.jpg
                 - /img/apartment-06.jpg
               isPremium: true
-              rating: 4.5
               type: apartment
               roomCount: 2
               guestCount: 3
@@ -189,8 +189,8 @@ paths:
       description: |-
         Только авторизованный автор предложения может изменить его.
         Передаются только изменяемые поля, хотя бы одно. Остальные сохраняются.
-        Автор, идентификатор, число комментариев и признак избранного через этот
-        ресурс не изменяются.
+        Автор, идентификатор, дата публикации, рейтинг, число комментариев
+        и признак избранного через этот ресурс не меняются.
       operationId: updateOffer
       requestBody:
         required: true
@@ -313,7 +313,7 @@ paths:
         отклоняется с кодом 403; с недействительным токеном — с кодом 401.
         Email уникален. Перед сравнением и сохранением email приводится к нижнему
         регистру, пробелы по краям удаляются.
-        Аватар необязателен, принимается файл JPG или PNG. Если файл не передан,
+        Аватар необязателен, принимается файл JPG или PNG размером до 2 МБ. Если файл не передан,
         сервер использует аватар по умолчанию. Пароль сохраняется только в виде хеша
         и не возвращается в ответе.
         Регистрация не создаёт сессию: для входа используется POST /users/login.
@@ -349,6 +349,12 @@ paths:
                 $ref: '#/components/schemas/Error'
         '409':
           description: Пользователь с таким email уже существует.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: Размер аватара превышает 2 МБ.
           content:
             application/json:
               schema:
@@ -695,7 +701,7 @@ components:
         avatarUrl:
           type: string
           description: Ссылка на загруженный аватар или аватар по умолчанию.
-          example: /img/default-avatar.png
+          example: /img/avatar.svg
         type:
           $ref: '#/components/schemas/UserType'
     LoginUser:
@@ -767,12 +773,6 @@ components:
         isPremium:
           type: boolean
           example: true
-        rating:
-          type: number
-          minimum: 1
-          maximum: 5
-          multipleOf: 0.1
-          example: 4.5
         type:
           $ref: '#/components/schemas/HousingType'
         roomCount:
@@ -802,7 +802,7 @@ components:
         location:
           $ref: '#/components/schemas/Location'
     CreateOffer:
-      description: Данные для создания. Автор берётся из сессии, commentCount и isFavorite задаются сервером.
+      description: Данные для создания. Автор берётся из сессии, rating, commentCount и isFavorite задаются сервером.
       allOf:
         - $ref: '#/components/schemas/OfferFields'
         - type: object
@@ -814,7 +814,6 @@ components:
             - previewImage
             - images
             - isPremium
-            - rating
             - type
             - roomCount
             - guestCount
@@ -822,11 +821,14 @@ components:
             - amenities
             - location
     UpdateOffer:
-      description: Частичное обновление; необходимо передать хотя бы одно поле.
+      description: Частичное обновление. Требуется хотя бы одно изменяемое поле. Дата публикации сохраняется.
       allOf:
         - $ref: '#/components/schemas/OfferFields'
         - type: object
           minProperties: 1
+          not:
+            type: object
+            required: [publishedAt]
     OfferPreview:
       type: object
       description: Краткая карточка для общего, премиального и избранного списков.
@@ -865,7 +867,15 @@ components:
         isPremium:
           $ref: '#/components/schemas/OfferFields/properties/isPremium'
         rating:
-          $ref: '#/components/schemas/OfferFields/properties/rating'
+          description: Средняя оценка. Если оценок ещё нет, возвращается 0.
+          oneOf:
+            - type: number
+              enum: [0]
+            - type: number
+              minimum: 1
+              maximum: 5
+              multipleOf: 0.1
+          example: 4.5
         commentCount:
           type: integer
           minimum: 0
@@ -914,7 +924,7 @@ components:
         isFavorite:
           $ref: '#/components/schemas/OfferPreview/properties/isFavorite'
         rating:
-          $ref: '#/components/schemas/OfferFields/properties/rating'
+          $ref: '#/components/schemas/OfferPreview/properties/rating'
         type:
           $ref: '#/components/schemas/OfferFields/properties/type'
         roomCount:
