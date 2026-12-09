@@ -1,9 +1,10 @@
-import type { Request, Response } from 'express';
+import type { NextFunction, Request, Response } from 'express';
 import { StatusCodes } from 'http-status-codes';
 import { inject, injectable } from 'inversify';
 import { Controller } from '../../libs/rest/controller.js';
 import { HttpError } from '../../libs/rest/http-error.js';
 import type { SessionStore } from '../../libs/rest/session-store.js';
+import { ValidateDocumentExistsMiddleware } from '../../libs/rest/validate-document-exists.middleware.js';
 import { ValidateDtoMiddleware } from '../../libs/rest/validate-dto.middleware.js';
 import { ValidateObjectIdMiddleware } from '../../libs/rest/validate-object-id.middleware.js';
 import { Component } from '../../types/component.js';
@@ -23,27 +24,35 @@ export class CommentController extends Controller {
   ) {
     super();
     const validateOfferId = new ValidateObjectIdMiddleware('offerId');
-    this.addRoute({ method: 'get', path: '/:offerId/comments', middleware: [validateOfferId], handler: this.index });
+    const offerExists = new ValidateDocumentExistsMiddleware(
+      'offerId', (id) => this.offerService.exists(id), 'Предложение не найдено',
+    );
+    this.addRoute({
+      method: 'get',
+      path: '/:offerId/comments',
+      middleware: [validateOfferId, offerExists],
+      handler: this.index,
+    });
     this.addRoute({
       method: 'post',
       path: '/:offerId/comments',
-      middleware: [validateOfferId, new ValidateDtoMiddleware(CreateCommentRequestDto)],
+      middleware: [
+        validateOfferId,
+        new ValidateDtoMiddleware(CreateCommentRequestDto),
+        { execute: this.resolveViewer.bind(this) },
+        offerExists,
+      ],
       handler: this.create,
     });
   }
 
   private async index(request: Request, response: Response): Promise<void> {
     const { offerId } = request.params;
-    if (!await this.offerService.findById(offerId)) {
-      throw new HttpError(StatusCodes.NOT_FOUND, 'Предложение не найдено');
-    }
-
     const comments = await this.commentService.findByOfferId(offerId);
     this.ok(response, comments.map(CommentResponse.fromComment));
   }
 
-  private async create(request: Request<Request['params'], unknown, CreateCommentRequestDto>, response: Response): Promise<void> {
-    const { offerId } = request.params;
+  private resolveViewer(request: Request, response: Response, next: NextFunction): void {
     const authorization = request.get('authorization');
     const userId = this.sessionStore.getUserId(authorization);
     if (authorization !== undefined && !userId) {
@@ -51,7 +60,14 @@ export class CommentController extends Controller {
       return;
     }
 
+    response.locals.viewerId = userId;
+    next();
+  }
+
+  private async create(request: Request<Request['params'], unknown, CreateCommentRequestDto>, response: Response): Promise<void> {
+    const { offerId } = request.params;
     const { text, rating } = request.body;
+    const userId: string | undefined = response.locals.viewerId;
     const author = userId ?? await this.userService.getGuestId();
     try {
       const comment = await this.commentService.create({ text, rating, offer: offerId, author });
