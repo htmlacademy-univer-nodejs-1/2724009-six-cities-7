@@ -1,4 +1,4 @@
-import type { Request, Response } from 'express';
+import type { NextFunction, Request, Response } from 'express';
 import { StatusCodes } from 'http-status-codes';
 import { inject, injectable } from 'inversify';
 import { Error as MongooseError } from 'mongoose';
@@ -6,12 +6,14 @@ import { CITIES } from '../../../types/city.type.js';
 import { Controller } from '../../libs/rest/controller.js';
 import { HttpError } from '../../libs/rest/http-error.js';
 import type { SessionStore } from '../../libs/rest/session-store.js';
+import { ValidateDocumentExistsMiddleware } from '../../libs/rest/validate-document-exists.middleware.js';
 import { ValidateDtoMiddleware } from '../../libs/rest/validate-dto.middleware.js';
 import { ValidateObjectIdMiddleware } from '../../libs/rest/validate-object-id.middleware.js';
 import { Component } from '../../types/component.js';
 import type { UserService } from '../user/user-service.interface.js';
 import { CreateOfferRequestDto, type CreateOfferDto } from './create-offer.dto.js';
 import { OfferFieldsDto } from './offer-fields.dto.js';
+import type { OfferDocument } from './offer.entity.js';
 import { OfferServiceError, type OfferService } from './offer-service.interface.js';
 import type { UpdateOfferDto } from './update-offer.dto.js';
 import { OfferPreviewResponse } from './offer-preview.response.js';
@@ -22,6 +24,7 @@ const OFFER_ERROR_STATUS = {
   forbidden: StatusCodes.FORBIDDEN,
   'empty-update': StatusCodes.BAD_REQUEST,
 };
+const OFFER_NOT_FOUND = 'Предложение не найдено';
 
 @injectable()
 export class OfferController extends Controller {
@@ -32,6 +35,13 @@ export class OfferController extends Controller {
   ) {
     super();
     const validateOfferId = new ValidateObjectIdMiddleware('offerId');
+    const offerExists = new ValidateDocumentExistsMiddleware('offerId', (id) => this.offerService.exists(id), OFFER_NOT_FOUND);
+    const loadOffer = new ValidateDocumentExistsMiddleware(
+      'offerId',
+      (id, response) => this.offerService.findById(id, response.locals.viewerId),
+      OFFER_NOT_FOUND,
+    );
+    const resolveViewer = { execute: this.resolveViewer.bind(this) };
     this.addRoute({ method: 'get', path: '/', handler: this.index });
     this.addRoute({
       method: 'post',
@@ -40,14 +50,14 @@ export class OfferController extends Controller {
       handler: this.create,
     });
     this.addRoute({ method: 'get', path: '/premium', handler: this.premium });
-    this.addRoute({ method: 'get', path: '/:offerId', middleware: [validateOfferId], handler: this.show });
+    this.addRoute({ method: 'get', path: '/:offerId', middleware: [validateOfferId, resolveViewer, loadOffer], handler: this.show });
     this.addRoute({
       method: 'patch',
       path: '/:offerId',
-      middleware: [validateOfferId, new ValidateDtoMiddleware(OfferFieldsDto, true)],
+      middleware: [validateOfferId, new ValidateDtoMiddleware(OfferFieldsDto, true), resolveViewer, offerExists],
       handler: this.update,
     });
-    this.addRoute({ method: 'delete', path: '/:offerId', middleware: [validateOfferId], handler: this.delete });
+    this.addRoute({ method: 'delete', path: '/:offerId', middleware: [validateOfferId, resolveViewer, offerExists], handler: this.delete });
   }
 
   private async index(request: Request, response: Response): Promise<void> {
@@ -91,22 +101,19 @@ export class OfferController extends Controller {
     this.ok(response, OfferPreviewResponse.fromOffers(offers));
   }
 
-  private async show(request: Request, response: Response): Promise<void> {
+  private resolveViewer(request: Request, response: Response, next: NextFunction): void {
     const viewerId = this.getViewerId(request, response);
 
     if (viewerId === null) {
       return;
     }
 
-    const { offerId } = request.params;
+    response.locals.viewerId = viewerId;
+    next();
+  }
 
-    const offer = await this.offerService.findById(offerId, viewerId);
-
-    if (!offer) {
-      response.status(StatusCodes.NOT_FOUND).json({ message: 'Предложение не найдено' });
-      return;
-    }
-
+  private show(_request: Request, response: Response): void {
+    const offer: OfferDocument = response.locals.document;
     this.ok(response, OfferResponse.fromOffer(offer));
   }
 
@@ -143,17 +150,13 @@ export class OfferController extends Controller {
     request: Request<Request['params'], unknown, UpdateOfferDto>,
     response: Response,
   ): Promise<void> {
-    const viewerId = this.getViewerId(request, response);
-    if (viewerId === null) {
-      return;
-    }
-
     try {
+      const viewerId: string | undefined = response.locals.viewerId;
       const authorId = viewerId ?? await this.userService.getGuestId();
       const offer = await this.offerService.updateById(request.params.offerId, authorId, request.body);
 
       if (!offer) {
-        response.status(StatusCodes.NOT_FOUND).json({ message: 'Предложение не найдено' });
+        response.status(StatusCodes.NOT_FOUND).json({ message: OFFER_NOT_FOUND });
         return;
       }
 
@@ -164,12 +167,8 @@ export class OfferController extends Controller {
   }
 
   private async delete(request: Request, response: Response): Promise<void> {
-    const viewerId = this.getViewerId(request, response);
-    if (viewerId === null) {
-      return;
-    }
-
     try {
+      const viewerId: string | undefined = response.locals.viewerId;
       const authorId = viewerId ?? await this.userService.getGuestId();
       await this.offerService.deleteById(request.params.offerId, authorId);
       this.noContent(response);

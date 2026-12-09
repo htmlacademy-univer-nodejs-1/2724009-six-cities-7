@@ -10,7 +10,7 @@ import type { ControllerInterface } from '../shared/libs/rest/controller.interfa
 import { ExceptionFilter } from '../shared/libs/rest/exception-filter.js';
 import { HttpError } from '../shared/libs/rest/http-error.js';
 import { getMongoURI } from '../shared/helpers/get-mongo-uri.js';
-import { AVATAR_DIRECTORY, AVATAR_ROUTE } from '../shared/modules/user/avatar-upload.js';
+import { AVATAR_ROUTE } from '../shared/modules/user/avatar-upload.js';
 import { Component } from '../shared/types/component.js';
 
 @injectable()
@@ -87,7 +87,9 @@ export class Application {
 
   private registerRoutes(): void {
     this.app.use('/img', express.static(resolvePath('markup/img')));
-    this.app.use(AVATAR_ROUTE, express.static(AVATAR_DIRECTORY, {
+    const uploadDirectory = resolvePath(this.config.get('UPLOAD_DIRECTORY'));
+    this.app.use(AVATAR_ROUTE, express.static(uploadDirectory, {
+      index: false,
       setHeaders: (response) => response.setHeader('X-Content-Type-Options', 'nosniff'),
     }));
     this.app.use('/offers', this.offerController.router);

@@ -69,6 +69,10 @@ export class DefaultOfferService implements OfferService {
     return this.setFavoriteStatus(offers, viewerId);
   }
 
+  public async exists(id: string): Promise<boolean> {
+    return isObjectIdOrHexString(id) && Boolean(await this.offerModel.exists({ _id: id }).exec());
+  }
+
   public async findPremiumByCity(city: City, viewerId?: string): Promise<OfferDocument[]> {
     const offers = await this.offerModel.find({ city, isPremium: true })
       .select(PREVIEW_FIELDS)

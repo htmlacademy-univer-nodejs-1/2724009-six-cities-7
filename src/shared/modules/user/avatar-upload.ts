@@ -1,51 +1,103 @@
-import { randomUUID } from 'node:crypto';
 import { mkdir, open, rm } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
+import type { NextFunction, Request, Response } from 'express';
+import { StatusCodes } from 'http-status-codes';
+import mimeTypes from 'mime-types';
 import multer from 'multer';
+import { nanoid } from 'nanoid';
+import { HttpError } from '../../libs/rest/http-error.js';
+import type { Middleware } from '../../libs/rest/middleware.interface.js';
 
 export const AVATAR_ROUTE = '/avatars';
-export const AVATAR_DIRECTORY = resolve('generated/avatars');
 
 const MAX_AVATAR_SIZE = 2 * 1024 * 1024;
 const PNG_SIGNATURE = Buffer.from('89504e470d0a1a0a', 'hex');
 const JPEG_SIGNATURE = Buffer.from('ffd8ff', 'hex');
 
-export const uploadAvatar = multer({
+const parseAvatar = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: MAX_AVATAR_SIZE, files: 1, fields: 4, fieldSize: 4096 },
 }).single('avatar');
 
-export function getAvatarExtension(file: Express.Multer.File): '.png' | '.jpg' | undefined {
+export class ReadAvatarMiddleware implements Middleware {
+  public async execute(request: Request, response: Response, next: NextFunction): Promise<void> {
+    if (!request.is('multipart/form-data')) {
+      throw new HttpError(StatusCodes.UNSUPPORTED_MEDIA_TYPE, 'Ожидается multipart/form-data');
+    }
+
+    await new Promise<void>((resolve, reject) => {
+      parseAvatar(request, response, (error?: unknown) => {
+        if (!error) {
+          resolve();
+        } else if (error instanceof multer.MulterError && error.code === 'LIMIT_FILE_SIZE') {
+          reject(new HttpError(StatusCodes.REQUEST_TOO_LONG, 'Размер аватара не должен превышать 2 МБ'));
+        } else {
+          reject(new HttpError(StatusCodes.BAD_REQUEST, 'Не удалось прочитать форму с аватаром'));
+        }
+      });
+    });
+
+    next();
+  }
+}
+
+export class SaveAvatarMiddleware implements Middleware {
+  constructor(
+    private readonly directory: string,
+    private readonly required = false,
+  ) {}
+
+  public async execute(request: Request, response: Response, next: NextFunction): Promise<void> {
+    const file = request.file;
+    if (!file) {
+      if (this.required) {
+        throw new HttpError(StatusCodes.BAD_REQUEST, 'Передайте изображение в поле avatar');
+      }
+
+      return next();
+    }
+
+    const type = getAvatarMimeType(file);
+    const extension = type && mimeTypes.extension(type);
+    if (!extension) {
+      throw new HttpError(StatusCodes.UNSUPPORTED_MEDIA_TYPE, 'Аватар должен быть изображением JPG или PNG');
+    }
+
+    const filename = `${nanoid()}.${extension === 'jpeg' ? 'jpg' : extension}`;
+    await saveAvatar(this.directory, filename, file.buffer);
+    response.locals.avatarFilename = filename;
+    next();
+  }
+}
+
+function getAvatarMimeType(file: Express.Multer.File): string | undefined {
   if (file.mimetype === 'image/png' && file.buffer.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE)) {
-    return '.png';
+    return 'image/png';
   }
 
   if (file.mimetype === 'image/jpeg' && file.buffer.subarray(0, JPEG_SIGNATURE.length).equals(JPEG_SIGNATURE)) {
-    return '.jpg';
+    return 'image/jpeg';
   }
 
   return undefined;
 }
 
-export async function saveAvatar(file: Express.Multer.File, extension: '.png' | '.jpg'): Promise<string> {
-  const filename = `${randomUUID()}${extension}`;
-  await mkdir(AVATAR_DIRECTORY, { recursive: true });
-  const output = await open(join(AVATAR_DIRECTORY, filename), 'wx');
+async function saveAvatar(directory: string, filename: string, content: Buffer): Promise<void> {
+  await mkdir(directory, { recursive: true });
+  const output = await open(join(directory, filename), 'wx');
 
   try {
     try {
-      await output.writeFile(file.buffer);
+      await output.writeFile(content);
     } finally {
       await output.close();
     }
   } catch (error) {
-    await removeAvatar(filename);
+    await removeAvatar(directory, filename);
     throw error;
   }
-
-  return filename;
 }
 
-export async function removeAvatar(filename: string): Promise<void> {
-  await rm(join(AVATAR_DIRECTORY, filename), { force: true });
+export async function removeAvatar(directory: string, filename: string): Promise<void> {
+  await rm(join(directory, filename), { force: true });
 }
