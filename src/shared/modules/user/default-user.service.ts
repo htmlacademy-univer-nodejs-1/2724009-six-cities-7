@@ -40,6 +40,14 @@ export class DefaultUserService implements UserService {
     return this.userModel.findById(id).exec();
   }
 
+  public async updateAvatar(id: string, avatarUrl: string): Promise<UserDocument | null> {
+    return this.userModel.findByIdAndUpdate(
+      id,
+      { $set: { avatarUrl } },
+      { new: true },
+    ).exec();
+  }
+
   public async getGuestId(): Promise<string> {
     if (!await this.findById(GUEST_ID)) {
       await this.userModel.updateOne({ _id: GUEST_ID }, {

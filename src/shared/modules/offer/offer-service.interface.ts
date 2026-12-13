@@ -11,6 +11,7 @@ export class OfferServiceError extends Error {
 
 export interface OfferService {
   create(data: CreateOfferDto): Promise<OfferDocument>;
+  exists(id: string): Promise<boolean>;
   findById(id: string, viewerId?: string): Promise<OfferDocument | null>;
   find(limit?: number, viewerId?: string): Promise<OfferDocument[]>;
   findPremiumByCity(city: City, viewerId?: string): Promise<OfferDocument[]>;

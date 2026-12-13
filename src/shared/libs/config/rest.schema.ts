@@ -8,6 +8,7 @@ export type RestSchema = {
   DB_USER: string;
   DB_PASSWORD: string;
   SALT: string;
+  UPLOAD_DIRECTORY: string;
 };
 
 export const portFormat: Format = {
@@ -68,5 +69,15 @@ export const restSchema: Schema<RestSchema> = {
     default: null,
     env: 'SALT',
     sensitive: true,
+  },
+  UPLOAD_DIRECTORY: {
+    doc: 'Директория для пользовательских файлов',
+    format: (value: unknown): void => {
+      if (typeof value !== 'string' || value.trim().length === 0) {
+        throw new Error('UPLOAD_DIRECTORY должна быть непустой строкой');
+      }
+    },
+    default: 'generated/avatars',
+    env: 'UPLOAD_DIRECTORY',
   },
 };

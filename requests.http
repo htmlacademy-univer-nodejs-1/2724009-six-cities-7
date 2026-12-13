@@ -1,0 +1,51 @@
+@baseUrl = http://localhost:3000
+@email = avatar-demo@example.com
+@password = avatar123
+
+### Регистрация пользователя для примера
+POST {{baseUrl}}/users
+Content-Type: multipart/form-data; boundary=AvatarDemoUser
+
+--AvatarDemoUser
+Content-Disposition: form-data; name="name"
+
+Demo User
+--AvatarDemoUser
+Content-Disposition: form-data; name="email"
+
+{{email}}
+--AvatarDemoUser
+Content-Disposition: form-data; name="password"
+
+{{password}}
+--AvatarDemoUser
+Content-Disposition: form-data; name="type"
+
+regular
+--AvatarDemoUser--
+
+### Получение токена и ID
+# @name login
+POST {{baseUrl}}/users/login
+Content-Type: application/json
+
+{
+  "email": "{{email}}",
+  "password": "{{password}}"
+}
+
+### Загрузка JPEG после входа
+# @name uploadAvatar
+POST {{baseUrl}}/users/{{login.response.body.$.user.id}}/avatar
+Authorization: Bearer {{login.response.body.$.token}}
+Content-Type: multipart/form-data; boundary=AvatarDemoFile
+
+--AvatarDemoFile
+Content-Disposition: form-data; name="avatar"; filename="avatar-max.jpg"
+Content-Type: image/jpeg
+
+< ./markup/img/avatar-max.jpg
+--AvatarDemoFile--
+
+### Получение загруженного изображения
+GET {{baseUrl}}{{uploadAvatar.response.body.$.avatarUrl}}

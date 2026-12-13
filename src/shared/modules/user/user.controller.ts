@@ -1,15 +1,16 @@
+import { resolve } from 'node:path';
 import type { NextFunction, Request, Response } from 'express';
 import { StatusCodes } from 'http-status-codes';
 import { inject, injectable } from 'inversify';
 import { Error as MongooseError, mongo } from 'mongoose';
-import multer from 'multer';
 import type { Config } from '../../libs/config/config.interface.js';
 import { Controller } from '../../libs/rest/controller.js';
 import { HttpError } from '../../libs/rest/http-error.js';
 import type { SessionStore } from '../../libs/rest/session-store.js';
 import { ValidateDtoMiddleware } from '../../libs/rest/validate-dto.middleware.js';
+import { ValidateObjectIdMiddleware } from '../../libs/rest/validate-object-id.middleware.js';
 import { Component } from '../../types/component.js';
-import { AVATAR_ROUTE, getAvatarExtension, removeAvatar, saveAvatar, uploadAvatar } from './avatar-upload.js';
+import { AVATAR_ROUTE, ReadAvatarMiddleware, removeAvatar, SaveAvatarMiddleware } from './avatar-upload.js';
 import { CreateUserRequestDto } from './create-user.dto.js';
 import { LoginUserDto } from './login-user.dto.js';
 import type { UserService } from './user-service.interface.js';
@@ -18,41 +19,51 @@ import { UserResponse } from './user.response.js';
 
 @injectable()
 export class UserController extends Controller {
+  private readonly uploadDirectory: string;
+
   constructor(
     @inject(Component.UserService) private readonly userService: UserService,
     @inject(Component.Config) private readonly config: Config,
     @inject(Component.SessionStore) private readonly sessionStore: SessionStore,
   ) {
     super();
+    this.uploadDirectory = resolve(this.config.get('UPLOAD_DIRECTORY'));
+    const readAvatar = new ReadAvatarMiddleware();
     this.addRoute({
       method: 'post',
       path: '/',
-      middleware: [{ execute: this.prepareRegistration.bind(this) }, new ValidateDtoMiddleware(CreateUserRequestDto)],
+      middleware: [readAvatar, new ValidateDtoMiddleware(CreateUserRequestDto), new SaveAvatarMiddleware(this.uploadDirectory)],
       handler: this.create,
     });
     this.addRoute({ method: 'post', path: '/login', middleware: [new ValidateDtoMiddleware(LoginUserDto)], handler: this.login });
     this.addRoute({ method: 'get', path: '/login', handler: this.checkSession });
     this.addRoute({ method: 'delete', path: '/login', handler: this.logout });
+    this.addRoute({
+      method: 'post',
+      path: '/:userId/avatar',
+      middleware: [
+        new ValidateObjectIdMiddleware('userId'),
+        { execute: this.requireAvatarOwner.bind(this) },
+        readAvatar,
+        new SaveAvatarMiddleware(this.uploadDirectory, true),
+      ],
+      handler: this.uploadAvatar,
+    });
   }
 
-  private prepareRegistration(request: Request, response: Response, next: NextFunction): void {
-    if (!request.is('multipart/form-data')) {
-      response.status(StatusCodes.UNSUPPORTED_MEDIA_TYPE).json({ message: 'Ожидается multipart/form-data' });
+  private requireAvatarOwner(request: Request, response: Response, next: NextFunction): void {
+    const userId = this.sessionStore.getUserId(request.get('authorization'));
+    if (!userId) {
+      this.unauthorized(response);
       return;
     }
 
-    uploadAvatar(request, response, (error?: unknown) => {
-      if (!error) {
-        return next();
-      }
+    if (userId !== request.params.userId.toLowerCase()) {
+      throw new HttpError(StatusCodes.FORBIDDEN, 'Можно загрузить только свой аватар');
+    }
 
-      if (error instanceof multer.MulterError && error.code === 'LIMIT_FILE_SIZE') {
-        response.status(StatusCodes.REQUEST_TOO_LONG).json({ message: 'Размер аватара не должен превышать 2 МБ' });
-        return;
-      }
-
-      response.status(StatusCodes.BAD_REQUEST).json({ message: 'Не удалось прочитать форму регистрации' });
-    });
+    response.set('Cache-Control', 'no-store');
+    next();
   }
 
   private async create(
@@ -60,29 +71,17 @@ export class UserController extends Controller {
     response: Response,
   ): Promise<void> {
     const { name, email, password, type } = request.body;
-    const avatar = request.file;
-    const extension = avatar && getAvatarExtension(avatar);
-
-    if (avatar && !extension) {
-      response.status(StatusCodes.UNSUPPORTED_MEDIA_TYPE).json({ message: 'Аватар должен быть изображением JPG или PNG' });
-      return;
-    }
-
-    let filename: string | undefined;
+    const filename: string | undefined = response.locals.avatarFilename;
     let user: UserDocument;
 
     try {
-      if (avatar && extension) {
-        filename = await saveAvatar(avatar, extension);
-      }
-
       user = await this.userService.create({
         name, email, password, type,
         avatarUrl: filename ? `${AVATAR_ROUTE}/${filename}` : undefined,
       }, this.config.get('SALT'));
     } catch (error) {
       if (filename) {
-        await removeAvatar(filename);
+        await removeAvatar(this.uploadDirectory, filename);
       }
 
       if (error instanceof mongo.MongoServerError && error.code === 11000) {
@@ -97,6 +96,22 @@ export class UserController extends Controller {
     }
 
     this.created(response, UserResponse.fromUser(user));
+  }
+
+  private async uploadAvatar(request: Request, response: Response): Promise<void> {
+    const filename: string = response.locals.avatarFilename;
+    let user: UserDocument | null;
+    try {
+      user = await this.userService.updateAvatar(request.params.userId, `${AVATAR_ROUTE}/${filename}`);
+      if (!user) {
+        throw new HttpError(StatusCodes.NOT_FOUND, 'Пользователь не найден');
+      }
+    } catch (error) {
+      await removeAvatar(this.uploadDirectory, filename);
+      throw error;
+    }
+
+    this.ok(response, UserResponse.fromUser(user));
   }
 
   private async login(

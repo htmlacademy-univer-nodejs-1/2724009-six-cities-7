@@ -26,7 +26,7 @@ export class DefaultCommentService implements CommentService {
   }
 
   public async create(data: CreateCommentDto): Promise<CommentDocument> {
-    if (!await this.offerService.findById(data.offer)) {
+    if (!await this.offerService.exists(data.offer)) {
       throw new OfferServiceError('not-found', 'Предложение не найдено');
     }
 
