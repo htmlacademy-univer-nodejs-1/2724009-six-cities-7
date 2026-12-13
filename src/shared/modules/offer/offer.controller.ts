@@ -1,8 +1,9 @@
-import type { NextFunction, Request, Response } from 'express';
+import type { Request, Response } from 'express';
 import { StatusCodes } from 'http-status-codes';
 import { inject, injectable } from 'inversify';
 import { Error as MongooseError } from 'mongoose';
 import { CITIES } from '../../../types/city.type.js';
+import { AuthenticateMiddleware } from '../../libs/rest/authenticate.middleware.js';
 import { Controller } from '../../libs/rest/controller.js';
 import { HttpError } from '../../libs/rest/http-error.js';
 import type { SessionStore } from '../../libs/rest/session-store.js';
@@ -10,7 +11,6 @@ import { ValidateDocumentExistsMiddleware } from '../../libs/rest/validate-docum
 import { ValidateDtoMiddleware } from '../../libs/rest/validate-dto.middleware.js';
 import { ValidateObjectIdMiddleware } from '../../libs/rest/validate-object-id.middleware.js';
 import { Component } from '../../types/component.js';
-import type { UserService } from '../user/user-service.interface.js';
 import { CreateOfferRequestDto, type CreateOfferDto } from './create-offer.dto.js';
 import { OfferFieldsDto } from './offer-fields.dto.js';
 import type { OfferDocument } from './offer.entity.js';
@@ -30,43 +30,37 @@ const OFFER_NOT_FOUND = 'Предложение не найдено';
 export class OfferController extends Controller {
   constructor(
     @inject(Component.OfferService) private readonly offerService: OfferService,
-    @inject(Component.SessionStore) private readonly sessionStore: SessionStore,
-    @inject(Component.UserService) private readonly userService: UserService,
+    @inject(Component.SessionStore) sessionStore: SessionStore,
   ) {
     super();
+    const requireSession = new AuthenticateMiddleware(sessionStore);
+    const readSession = new AuthenticateMiddleware(sessionStore, 'optional');
     const validateOfferId = new ValidateObjectIdMiddleware('offerId');
     const offerExists = new ValidateDocumentExistsMiddleware('offerId', (id) => this.offerService.exists(id), OFFER_NOT_FOUND);
     const loadOffer = new ValidateDocumentExistsMiddleware(
       'offerId',
-      (id, response) => this.offerService.findById(id, response.locals.viewerId),
+      (id, response) => this.offerService.findById(id, response.locals.userId),
       OFFER_NOT_FOUND,
     );
-    const resolveViewer = { execute: this.resolveViewer.bind(this) };
-    this.addRoute({ method: 'get', path: '/', handler: this.index });
+    this.addRoute({ method: 'get', path: '/', middleware: [readSession], handler: this.index });
     this.addRoute({
       method: 'post',
       path: '/',
-      middleware: [new ValidateDtoMiddleware(CreateOfferRequestDto)],
+      middleware: [requireSession, new ValidateDtoMiddleware(CreateOfferRequestDto)],
       handler: this.create,
     });
-    this.addRoute({ method: 'get', path: '/premium', handler: this.premium });
-    this.addRoute({ method: 'get', path: '/:offerId', middleware: [validateOfferId, resolveViewer, loadOffer], handler: this.show });
+    this.addRoute({ method: 'get', path: '/premium', middleware: [readSession], handler: this.premium });
+    this.addRoute({ method: 'get', path: '/:offerId', middleware: [validateOfferId, readSession, loadOffer], handler: this.show });
     this.addRoute({
       method: 'patch',
       path: '/:offerId',
-      middleware: [validateOfferId, new ValidateDtoMiddleware(OfferFieldsDto, true), resolveViewer, offerExists],
+      middleware: [validateOfferId, requireSession, new ValidateDtoMiddleware(OfferFieldsDto, true), offerExists],
       handler: this.update,
     });
-    this.addRoute({ method: 'delete', path: '/:offerId', middleware: [validateOfferId, resolveViewer, offerExists], handler: this.delete });
+    this.addRoute({ method: 'delete', path: '/:offerId', middleware: [validateOfferId, requireSession, offerExists], handler: this.delete });
   }
 
   private async index(request: Request, response: Response): Promise<void> {
-    const viewerId = this.getViewerId(request, response);
-
-    if (viewerId === null) {
-      return;
-    }
-
     const rawLimit = request.query.limit;
     let limit: number | undefined;
 
@@ -79,17 +73,11 @@ export class OfferController extends Controller {
       }
     }
 
-    const offers = await this.offerService.find(limit, viewerId);
+    const offers = await this.offerService.find(limit, response.locals.userId);
     this.ok(response, OfferPreviewResponse.fromOffers(offers));
   }
 
   private async premium(request: Request, response: Response): Promise<void> {
-    const viewerId = this.getViewerId(request, response);
-
-    if (viewerId === null) {
-      return;
-    }
-
     const city = CITIES.find((name) => name === request.query.city);
 
     if (!city) {
@@ -97,19 +85,8 @@ export class OfferController extends Controller {
       return;
     }
 
-    const offers = await this.offerService.findPremiumByCity(city, viewerId);
+    const offers = await this.offerService.findPremiumByCity(city, response.locals.userId);
     this.ok(response, OfferPreviewResponse.fromOffers(offers));
-  }
-
-  private resolveViewer(request: Request, response: Response, next: NextFunction): void {
-    const viewerId = this.getViewerId(request, response);
-
-    if (viewerId === null) {
-      return;
-    }
-
-    response.locals.viewerId = viewerId;
-    next();
   }
 
   private show(_request: Request, response: Response): void {
@@ -121,15 +98,10 @@ export class OfferController extends Controller {
     request: Request<Request['params'], unknown, CreateOfferRequestDto>,
     response: Response,
   ): Promise<void> {
-    const viewerId = this.getViewerId(request, response);
-    if (viewerId === null) {
-      return;
-    }
-
     const data: CreateOfferDto = {
       ...request.body,
       publishedAt: new Date(request.body.publishedAt),
-      author: viewerId ?? await this.userService.getGuestId(),
+      author: response.locals.userId,
     };
 
     try {
@@ -151,8 +123,7 @@ export class OfferController extends Controller {
     response: Response,
   ): Promise<void> {
     try {
-      const viewerId: string | undefined = response.locals.viewerId;
-      const authorId = viewerId ?? await this.userService.getGuestId();
+      const authorId: string = response.locals.userId;
       const offer = await this.offerService.updateById(request.params.offerId, authorId, request.body);
 
       if (!offer) {
@@ -168,8 +139,7 @@ export class OfferController extends Controller {
 
   private async delete(request: Request, response: Response): Promise<void> {
     try {
-      const viewerId: string | undefined = response.locals.viewerId;
-      const authorId = viewerId ?? await this.userService.getGuestId();
+      const authorId: string = response.locals.userId;
       await this.offerService.deleteById(request.params.offerId, authorId);
       this.noContent(response);
     } catch (error) {
@@ -187,24 +157,5 @@ export class OfferController extends Controller {
     }
 
     return error;
-  }
-
-  private getViewerId(request: Request, response: Response): string | undefined | null {
-    const authorization = request.get('authorization');
-    response.vary('Authorization');
-
-    if (authorization === undefined) {
-      return undefined;
-    }
-
-    response.set('Cache-Control', 'no-store');
-    const viewerId = this.sessionStore.getUserId(authorization);
-
-    if (!viewerId) {
-      this.unauthorized(response);
-      return null;
-    }
-
-    return viewerId;
   }
 }

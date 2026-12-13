@@ -1,4 +1,4 @@
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { timingSafeEqual } from 'node:crypto';
 import { isObjectIdOrHexString, Types, type Model } from 'mongoose';
 import { inject, injectable } from 'inversify';
 import { hashPassword } from '../../helpers/hash-password.js';
@@ -8,7 +8,7 @@ import type { LoginUserDto } from './login-user.dto.js';
 import type { UserDocument, UserEntity } from './user.entity.js';
 import type { UserService } from './user-service.interface.js';
 
-// Общий профиль для запросов без токена на учебном этапе 7.7.
+// Профиль из задания 7.7 может остаться в базе как автор старых записей.
 const GUEST_ID = '000000000000000000000001';
 
 @injectable()
@@ -46,21 +46,6 @@ export class DefaultUserService implements UserService {
       { $set: { avatarUrl } },
       { new: true },
     ).exec();
-  }
-
-  public async getGuestId(): Promise<string> {
-    if (!await this.findById(GUEST_ID)) {
-      await this.userModel.updateOne({ _id: GUEST_ID }, {
-        $setOnInsert: {
-          name: 'Гость',
-          email: `guest-${randomBytes(8).toString('hex')}@six-cities.invalid`,
-          password: randomBytes(64).toString('hex'),
-          type: 'regular',
-        },
-      }, { upsert: true }).exec();
-    }
-
-    return GUEST_ID;
   }
 
   public async findByEmail(email: string): Promise<UserDocument | null> {

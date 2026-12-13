@@ -1,6 +1,7 @@
-import type { NextFunction, Request, Response } from 'express';
+import type { Request, Response } from 'express';
 import { StatusCodes } from 'http-status-codes';
 import { inject, injectable } from 'inversify';
+import { AuthenticateMiddleware } from '../../libs/rest/authenticate.middleware.js';
 import { Controller } from '../../libs/rest/controller.js';
 import type { SessionStore } from '../../libs/rest/session-store.js';
 import { ValidateDocumentExistsMiddleware } from '../../libs/rest/validate-document-exists.middleware.js';
@@ -16,31 +17,31 @@ export class FavoriteController extends Controller {
   constructor(
     @inject(Component.OfferService) private readonly offerService: OfferService,
     @inject(Component.UserService) private readonly userService: UserService,
-    @inject(Component.SessionStore) private readonly sessionStore: SessionStore,
+    @inject(Component.SessionStore) sessionStore: SessionStore,
   ) {
     super();
+    const requireSession = new AuthenticateMiddleware(sessionStore);
     const validateOfferId = new ValidateObjectIdMiddleware('offerId');
     const offerExists = new ValidateDocumentExistsMiddleware(
       'offerId', (id) => this.offerService.exists(id), 'Предложение не найдено',
     );
-    const resolveViewer = { execute: this.resolveViewer.bind(this) };
-    this.addRoute({ method: 'get', path: '/', middleware: [resolveViewer], handler: this.index });
+    this.addRoute({ method: 'get', path: '/', middleware: [requireSession], handler: this.index });
     this.addRoute({
-      method: 'put', path: '/:offerId', middleware: [validateOfferId, resolveViewer, offerExists], handler: this.create,
+      method: 'put', path: '/:offerId', middleware: [validateOfferId, requireSession, offerExists], handler: this.create,
     });
     this.addRoute({
-      method: 'delete', path: '/:offerId', middleware: [validateOfferId, resolveViewer, offerExists], handler: this.delete,
+      method: 'delete', path: '/:offerId', middleware: [validateOfferId, requireSession, offerExists], handler: this.delete,
     });
   }
 
   private async index(_request: Request, response: Response): Promise<void> {
-    const userId = await this.getUserId(response);
+    const userId: string = response.locals.userId;
     const offers = await this.offerService.findFavorites(userId);
     this.ok(response, OfferPreviewResponse.fromOffers(offers));
   }
 
   private async create(request: Request, response: Response): Promise<void> {
-    const userId = await this.getUserId(response);
+    const userId: string = response.locals.userId;
     const { offerId } = request.params;
 
     if (!await this.userService.addFavoriteOffer(userId, offerId)) {
@@ -61,7 +62,7 @@ export class FavoriteController extends Controller {
   }
 
   private async delete(request: Request, response: Response): Promise<void> {
-    const userId = await this.getUserId(response);
+    const userId: string = response.locals.userId;
     const { offerId } = request.params;
 
     if (!await this.userService.removeFavoriteOffer(userId, offerId)) {
@@ -70,24 +71,6 @@ export class FavoriteController extends Controller {
     }
 
     this.noContent(response);
-  }
-
-  private resolveViewer(request: Request, response: Response, next: NextFunction): void {
-    response.set('Cache-Control', 'no-store');
-    const authorization = request.get('authorization');
-    const userId = this.sessionStore.getUserId(authorization);
-    if (authorization !== undefined && !userId) {
-      this.unauthorized(response);
-      return;
-    }
-
-    response.locals.viewerId = userId;
-    next();
-  }
-
-  private async getUserId(response: Response): Promise<string> {
-    const userId: string | undefined = response.locals.viewerId;
-    return userId ?? this.userService.getGuestId();
   }
 
   private offerNotFound(response: Response): void {

@@ -4,11 +4,11 @@ import { StatusCodes } from 'http-status-codes';
 import { inject, injectable } from 'inversify';
 import { Error as MongooseError, mongo } from 'mongoose';
 import type { Config } from '../../libs/config/config.interface.js';
+import { AuthenticateMiddleware } from '../../libs/rest/authenticate.middleware.js';
 import { Controller } from '../../libs/rest/controller.js';
 import { HttpError } from '../../libs/rest/http-error.js';
 import type { SessionStore } from '../../libs/rest/session-store.js';
 import { ValidateDtoMiddleware } from '../../libs/rest/validate-dto.middleware.js';
-import { ValidateObjectIdMiddleware } from '../../libs/rest/validate-object-id.middleware.js';
 import { Component } from '../../types/component.js';
 import { AVATAR_ROUTE, ReadAvatarMiddleware, removeAvatar, SaveAvatarMiddleware } from './avatar-upload.js';
 import { CreateUserRequestDto } from './create-user.dto.js';
@@ -28,41 +28,37 @@ export class UserController extends Controller {
   ) {
     super();
     this.uploadDirectory = resolve(this.config.get('UPLOAD_DIRECTORY'));
+    const requireSession = new AuthenticateMiddleware(this.sessionStore);
+    const readSession = new AuthenticateMiddleware(this.sessionStore, 'optional');
     const readAvatar = new ReadAvatarMiddleware();
     this.addRoute({
       method: 'post',
       path: '/',
-      middleware: [readAvatar, new ValidateDtoMiddleware(CreateUserRequestDto), new SaveAvatarMiddleware(this.uploadDirectory)],
+      middleware: [
+        readSession,
+        { execute: this.requireAnonymous },
+        readAvatar,
+        new ValidateDtoMiddleware(CreateUserRequestDto),
+        new SaveAvatarMiddleware(this.uploadDirectory),
+      ],
       handler: this.create,
     });
     this.addRoute({ method: 'post', path: '/login', middleware: [new ValidateDtoMiddleware(LoginUserDto)], handler: this.login });
-    this.addRoute({ method: 'get', path: '/login', handler: this.checkSession });
-    this.addRoute({ method: 'delete', path: '/login', handler: this.logout });
+    this.addRoute({ method: 'get', path: '/login', middleware: [requireSession], handler: this.checkSession });
+    this.addRoute({ method: 'delete', path: '/login', middleware: [requireSession], handler: this.logout });
     this.addRoute({
       method: 'post',
-      path: '/:userId/avatar',
-      middleware: [
-        new ValidateObjectIdMiddleware('userId'),
-        { execute: this.requireAvatarOwner.bind(this) },
-        readAvatar,
-        new SaveAvatarMiddleware(this.uploadDirectory, true),
-      ],
+      path: '/avatar',
+      middleware: [requireSession, readAvatar, new SaveAvatarMiddleware(this.uploadDirectory, true)],
       handler: this.uploadAvatar,
     });
   }
 
-  private requireAvatarOwner(request: Request, response: Response, next: NextFunction): void {
-    const userId = this.sessionStore.getUserId(request.get('authorization'));
-    if (!userId) {
-      this.unauthorized(response);
-      return;
+  private requireAnonymous(_request: Request, response: Response, next: NextFunction): void {
+    if (response.locals.userId) {
+      throw new HttpError(StatusCodes.FORBIDDEN, 'Регистрация доступна только анонимным клиентам');
     }
 
-    if (userId !== request.params.userId.toLowerCase()) {
-      throw new HttpError(StatusCodes.FORBIDDEN, 'Можно загрузить только свой аватар');
-    }
-
-    response.set('Cache-Control', 'no-store');
     next();
   }
 
@@ -98,11 +94,12 @@ export class UserController extends Controller {
     this.created(response, UserResponse.fromUser(user));
   }
 
-  private async uploadAvatar(request: Request, response: Response): Promise<void> {
+  private async uploadAvatar(_request: Request, response: Response): Promise<void> {
+    const userId: string = response.locals.userId;
     const filename: string = response.locals.avatarFilename;
     let user: UserDocument | null;
     try {
-      user = await this.userService.updateAvatar(request.params.userId, `${AVATAR_ROUTE}/${filename}`);
+      user = await this.userService.updateAvatar(userId, `${AVATAR_ROUTE}/${filename}`);
       if (!user) {
         throw new HttpError(StatusCodes.NOT_FOUND, 'Пользователь не найден');
       }
@@ -131,14 +128,8 @@ export class UserController extends Controller {
     this.ok(response, { token, user: publicUser });
   }
 
-  private async checkSession(request: Request, response: Response): Promise<void> {
-    const userId = this.sessionStore.getUserId(request.get('authorization'));
-
-    if (!userId) {
-      this.unauthorized(response);
-      return;
-    }
-
+  private async checkSession(_request: Request, response: Response): Promise<void> {
+    const userId: string = response.locals.userId;
     const user = await this.userService.findById(userId);
 
     if (!user) {
@@ -146,13 +137,11 @@ export class UserController extends Controller {
       return;
     }
 
-    response.set('Cache-Control', 'no-store');
     this.ok(response, UserResponse.fromUser(user));
   }
 
   private logout(request: Request, response: Response): void {
-    const authorization = request.get('authorization');
-    if (authorization !== undefined && !this.sessionStore.revoke(authorization)) {
+    if (!this.sessionStore.revoke(request.get('authorization'))) {
       this.unauthorized(response);
       return;
     }
