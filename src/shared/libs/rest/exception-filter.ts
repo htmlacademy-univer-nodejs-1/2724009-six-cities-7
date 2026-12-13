@@ -27,6 +27,10 @@ export class ExceptionFilter {
       return next(error);
     }
 
+    if (requestError?.statusCode === StatusCodes.UNAUTHORIZED) {
+      response.set('WWW-Authenticate', 'Bearer');
+    }
+
     response.status(requestError?.statusCode ?? StatusCodes.INTERNAL_SERVER_ERROR).json({
       message: requestError?.message ?? 'Не удалось обработать запрос',
     });

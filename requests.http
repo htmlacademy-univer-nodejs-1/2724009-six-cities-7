@@ -24,7 +24,7 @@ Content-Disposition: form-data; name="type"
 regular
 --AvatarDemoUser--
 
-### Получение токена и ID
+### Получение сессионного токена
 # @name login
 POST {{baseUrl}}/users/login
 Content-Type: application/json
@@ -36,7 +36,7 @@ Content-Type: application/json
 
 ### Загрузка JPEG после входа
 # @name uploadAvatar
-POST {{baseUrl}}/users/{{login.response.body.$.user.id}}/avatar
+POST {{baseUrl}}/users/avatar
 Authorization: Bearer {{login.response.body.$.token}}
 Content-Type: multipart/form-data; boundary=AvatarDemoFile
 
@@ -49,3 +49,11 @@ Content-Type: image/jpeg
 
 ### Получение загруженного изображения
 GET {{baseUrl}}{{uploadAvatar.response.body.$.avatarUrl}}
+
+### Проверка сессии
+GET {{baseUrl}}/users/login
+Authorization: Bearer {{login.response.body.$.token}}
+
+### Выход из текущей сессии
+DELETE {{baseUrl}}/users/login
+Authorization: Bearer {{login.response.body.$.token}}
