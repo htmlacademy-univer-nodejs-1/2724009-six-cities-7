@@ -1,5 +1,6 @@
 import type { Server } from 'node:http';
 import { resolve as resolvePath } from 'node:path';
+import cors from 'cors';
 import express from 'express';
 import { StatusCodes } from 'http-status-codes';
 import { inject, injectable } from 'inversify';
@@ -9,7 +10,7 @@ import type { DatabaseClient } from '../shared/libs/database-client/database-cli
 import type { ControllerInterface } from '../shared/libs/rest/controller.interface.js';
 import { ExceptionFilter } from '../shared/libs/rest/exception-filter.js';
 import { HttpError } from '../shared/libs/rest/http-error.js';
-import { getMongoURI } from '../shared/helpers/get-mongo-uri.js';
+import { getConfiguredMongoURI } from '../shared/helpers/get-mongo-uri.js';
 import { AVATAR_ROUTE } from '../shared/modules/user/avatar-upload.js';
 import { Component } from '../shared/types/component.js';
 
@@ -37,15 +38,7 @@ export class Application {
 
   public async init(): Promise<void> {
     const port = this.config.get('PORT');
-    const uri = getMongoURI({
-      host: this.config.get('DB_HOST'),
-      port: this.config.get('DB_PORT'),
-      database: this.config.get('DB_NAME'),
-      username: this.config.get('DB_USER'),
-      password: this.config.get('DB_PASSWORD'),
-    });
-
-    await this.databaseClient.connect(uri);
+    await this.databaseClient.connect(getConfiguredMongoURI(this.config));
 
     try {
       this.registerMiddleware();
@@ -82,6 +75,7 @@ export class Application {
   }
 
   private registerMiddleware(): void {
+    this.app.use(cors());
     this.app.use(express.json());
   }
 

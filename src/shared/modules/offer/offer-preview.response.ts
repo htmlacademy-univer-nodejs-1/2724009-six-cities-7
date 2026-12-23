@@ -1,7 +1,7 @@
-import { Expose, plainToInstance } from 'class-transformer';
+import { Expose, plainToInstance, Transform } from 'class-transformer';
 import type { City } from '../../../types/city.type.js';
 import type { HousingType } from '../../../types/housing-type.type.js';
-import type { OfferDocument } from './offer.entity.js';
+import { DEFAULT_OFFER_RATING, type OfferDocument } from './offer.entity.js';
 
 export class OfferPreviewResponse {
   @Expose()
@@ -32,6 +32,7 @@ export class OfferPreviewResponse {
   public isPremium!: boolean;
 
   @Expose()
+  @Transform(({ value }) => value === 0 ? DEFAULT_OFFER_RATING : value, { toClassOnly: true })
   public rating!: number;
 
   @Expose()

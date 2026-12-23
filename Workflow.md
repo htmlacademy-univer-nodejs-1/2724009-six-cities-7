@@ -2,13 +2,22 @@
 
 ## Окружение
 
-Для удобства работы над проектом используются инструменты из **Node.js** и **npm**. Все необходимые настройки произведены. Убедитесь, что на рабочем компьютере установлен актуальный LTS релиз Node.js**. Актуальная версия **Node.js** указана в файле `package.json` в поле `node`. Затем, в терминале, перейдите в директорию с проектом и _единожды_ запустите команду:
+Проект проверен на Node.js 24 LTS. Установите зависимости из корня репозитория.
 
 ```bash
 npm install
 ```
 
-Команда запустит процесс установки зависимостей проекта из **npm**.
+### Переменные окружения
+
+- `PORT=3000` — порт REST API.
+- `DB_HOST=127.0.0.1` — IP-адрес MongoDB.
+- `DB_PORT=27017` — порт MongoDB.
+- `DB_NAME=six-cities` — имя базы приложения.
+- `MONGO_INITDB_ROOT_USERNAME=admin` — логин MongoDB и локального mongo-express.
+- `MONGO_INITDB_ROOT_PASSWORD=replace-with-your-random-password` — пароль MongoDB и локального mongo-express.
+- `SALT=replace-with-your-random-string` — соль для хеширования паролей пользователей.
+- `UPLOAD_DIRECTORY=generated/avatars` — каталог загруженных аватаров.
 
 ### Сценарии
 
@@ -86,9 +95,28 @@ npm start
 
 В процессе запуска проекта будет выполнен процесс «Сборки проекта» и запуска результирующего кода.
 
+#### Запустить проект с читаемыми логами
+
+```bash
+npm run start:dev
+```
+
+Собирает и запускает API, затем форматирует логи через `pino-pretty`.
+
 ## Запуск проекта
 
-Из корня репозитория установите зависимости командой `npm install`.
+Установите зависимости командой `npm install`. Скопируйте `.env.example` в
+`.env` и задайте свои значения `SALT` и `MONGO_INITDB_ROOT_PASSWORD`.
+Запустите Docker Desktop, затем выполните из корня репозитория.
+
+```bash
+docker compose up -d --wait
+npm start
+```
+
+API доступен на порту из `PORT`. Примеры запросов находятся в `requests.http`,
+описание маршрутов — в `specification/specification.yml`. Если значения заданы
+непосредственно в окружении, REST API запускается и без файла `.env`.
 
 Для загруженных аватаров используется `UPLOAD_DIRECTORY=generated/avatars`.
 Этот каталог уже исключён из Git. Если меняете путь, укажите каталог внутри
@@ -101,12 +129,12 @@ CLI запускается отдельным сценарием:
 npm run cli
 npm run cli -- --help
 npm run cli -- --version
-npm run cli -- --import mocks/offers.tsv "mongodb://admin:PASSWORD@127.0.0.1:27017/six-cities?authSource=admin"
+npm run cli -- --import mocks/offers.tsv
 ```
 
-`--version` читает версию из `package.json`. `--import` принимает два аргумента:
-путь к TSV и полный URI MongoDB. В примере замените `PASSWORD` паролем
-из `.env`; там же задайте `SALT` для хеширования паролей авторов.
+`--version` читает версию из `package.json`. `--import` принимает путь к TSV
+и использует настройки MongoDB и `SALT` из окружения. Вторым аргументом
+можно явно передать полный URI MongoDB.
 Команда читает файл потоком и сохраняет каждое предложение в MongoDB.
 Существующие авторы находятся по email, новые создаются один раз.
 В консоль выводятся прогресс через каждые 100 000 записей и итоговые
@@ -142,7 +170,7 @@ TSV-файлу и HTTP/HTTPS адрес сервера заготовок. Се�
 Импортировать результат в MongoDB можно командой:
 
 ```bash
-npm run cli -- --import generated/offers.tsv "mongodb://admin:PASSWORD@127.0.0.1:27017/six-cities?authSource=admin"
+npm run cli -- --import generated/offers.tsv
 ```
 
 Относительный путь к TSV отсчитывается от текущей папки терминала. Путь с
@@ -159,7 +187,7 @@ npm run cli -- --import generated/offers.tsv "mongodb://admin:PASSWORD@127.0.0.1
 
 ```bash
 npm run cli -- --generate 4500000 generated/big-offers.tsv http://127.0.0.1:3000/data
-npm run cli -- --import generated/big-offers.tsv "mongodb://admin:PASSWORD@127.0.0.1:27017/six-cities?authSource=admin"
+npm run cli -- --import generated/big-offers.tsv
 ```
 
 При повторной генерации выберите свободное имя файла. Запись миллионов
@@ -219,10 +247,11 @@ npm run cli -- --import generated/big-offers.tsv "mongodb://admin:PASSWORD@127.0
 После добавления комментария `CommentService.create` вызывает
 `OfferService.recalculateRatingAndCommentCount`: средняя оценка всех комментариев
 округляется до одного знака, рейтинг и число комментариев сохраняются в предложении.
-Без комментариев оба значения равны 0. Эти поля, автор и избранное не входят
-в `UpdateOfferDto`; в `CreateOfferDto` также исключены вычисляемые поля.
+У нового предложения рейтинг 1 и ноль комментариев. Импорт берёт начальный
+рейтинг из TSV. При добавлении комментариев рейтинг рассчитывается по их оценкам.
+При создании и редактировании предложения клиент передаёт поля объявления,
+а автор определяется по сессии.
 При удалении предложения удаляются его комментарии и ссылки на него в избранном.
-Полная валидация моделей и HTTP-авторизация относятся к следующим этапам.
 
 ## Структура проекта
 

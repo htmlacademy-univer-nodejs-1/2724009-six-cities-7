@@ -14,6 +14,7 @@ type ImportDependencies = {
   databaseClient: DatabaseClient;
   userService: UserService;
   offerService: OfferService;
+  getUri: () => string;
   getSalt: () => string;
   initializeModels: () => Promise<void>;
 };
@@ -24,29 +25,29 @@ export class ImportCommand implements CliCommand {
   constructor(private readonly dependencies: ImportDependencies) {}
 
   public async run(...args: string[]): Promise<void> {
-    if (args.length !== 2 || args.some((arg) => !arg.trim())) {
-      throw new Error('Использование: --import <path> <mongodb-uri>');
+    if (args.length < 1 || args.length > 2 || args.some((arg) => !arg.trim())) {
+      throw new Error('Использование: --import <path> [mongodb-uri]');
     }
 
-    const [filePath, uri] = args;
+    const [filePath, uriArgument] = args;
 
     if (extname(filePath).toLowerCase() !== '.tsv') {
       throw new Error('Для импорта требуется файл с расширением .tsv');
     }
 
-    if (!/^mongodb(?:\+srv)?:\/\//.test(uri)) {
+    if (uriArgument && !/^mongodb(?:\+srv)?:\/\//.test(uriArgument)) {
       throw new Error('Строка подключения должна начинаться с mongodb:// или mongodb+srv://');
     }
 
     await access(filePath, constants.R_OK);
 
-    const { databaseClient, userService, offerService, getSalt, initializeModels } = this.dependencies;
+    const { databaseClient, userService, offerService, getUri, getSalt, initializeModels } = this.dependencies;
     const salt = getSalt();
     const reader = new TsvOfferReader(filePath);
     let count = 0;
     let userCount = 0;
 
-    await databaseClient.connect(uri);
+    await databaseClient.connect(uriArgument ?? getUri());
 
     try {
       await initializeModels();
@@ -60,7 +61,7 @@ export class ImportCommand implements CliCommand {
           userCount++;
         }
 
-        await offerService.create({ ...offer, author: author._id.toString() });
+        await offerService.create({ ...offer, author: author._id.toString() }, offer.rating);
         count++;
 
         if (count % PROGRESS_INTERVAL === 0) {

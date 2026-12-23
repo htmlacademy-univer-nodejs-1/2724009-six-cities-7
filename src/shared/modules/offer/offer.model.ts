@@ -1,6 +1,6 @@
 import { model, Schema } from 'mongoose';
 import type { Location } from '../../../types/location.type.js';
-import type { OfferEntity } from './offer.entity.js';
+import { DEFAULT_OFFER_RATING, type OfferEntity } from './offer.entity.js';
 import { UserModel } from '../user/user.model.js';
 
 const locationSchema = new Schema<Location>({
@@ -17,7 +17,7 @@ export const offerSchema = new Schema<OfferEntity>({
   images: [String],
   isPremium: { type: Boolean, default: false },
   isFavorite: { type: Boolean, default: false },
-  rating: { type: Number, default: 0 },
+  rating: { type: Number, default: DEFAULT_OFFER_RATING },
   type: { type: String, required: true },
   roomCount: { type: Number, required: true },
   guestCount: { type: Number, required: true },

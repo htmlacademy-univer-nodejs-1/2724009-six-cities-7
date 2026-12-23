@@ -72,8 +72,8 @@ paths:
       summary: Создать предложение
       description: |-
         Доступно только авторизованным клиентам. Автор определяется по токену,
-        rating и commentCount устанавливаются в 0. Новое предложение изначально
-        не добавлено в избранное. Эти поля отсутствуют в схеме запроса.
+        начальный рейтинг равен 1, количество комментариев равно 0,
+        isFavorite имеет значение false.
       operationId: createOffer
       requestBody:
         required: true
@@ -921,14 +921,11 @@ components:
         isPremium:
           $ref: '#/components/schemas/OfferFields/properties/isPremium'
         rating:
-          description: Средняя оценка. Если оценок ещё нет, возвращается 0.
-          oneOf:
-            - type: number
-              enum: [0]
-            - type: number
-              minimum: 1
-              maximum: 5
-              multipleOf: 0.1
+          description: Средняя оценка. У нового предложения рейтинг 1, при импорте используется значение из TSV.
+          type: number
+          minimum: 1
+          maximum: 5
+          multipleOf: 0.1
           example: 4.5
         commentCount:
           type: integer

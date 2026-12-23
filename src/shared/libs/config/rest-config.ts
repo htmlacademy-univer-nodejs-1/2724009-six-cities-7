@@ -12,7 +12,7 @@ export class RestConfig implements Config {
   constructor() {
     const result = dotenv.config({ quiet: true });
 
-    if (result.error) {
+    if (result.error && (!('code' in result.error) || result.error.code !== 'ENOENT')) {
       throw new Error('Не удалось прочитать файл .env');
     }
 
