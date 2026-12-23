@@ -21,6 +21,12 @@ export const portFormat: Format = {
   },
 };
 
+function validateNonEmptyString(value: unknown): void {
+  if (typeof value !== 'string' || value.trim().length === 0) {
+    throw new Error('Укажите непустое значение');
+  }
+}
+
 export const restSchema: Schema<RestSchema> = {
   PORT: {
     doc: 'Порт приложения',
@@ -42,19 +48,19 @@ export const restSchema: Schema<RestSchema> = {
   },
   DB_NAME: {
     doc: 'Имя базы данных приложения',
-    format: String,
+    format: validateNonEmptyString,
     default: 'six-cities',
     env: 'DB_NAME',
   },
   DB_USER: {
     doc: 'Пользователь MongoDB',
-    format: String,
+    format: validateNonEmptyString,
     default: null,
     env: 'MONGO_INITDB_ROOT_USERNAME',
   },
   DB_PASSWORD: {
     doc: 'Пароль пользователя MongoDB',
-    format: String,
+    format: validateNonEmptyString,
     default: null,
     env: 'MONGO_INITDB_ROOT_PASSWORD',
     sensitive: true,

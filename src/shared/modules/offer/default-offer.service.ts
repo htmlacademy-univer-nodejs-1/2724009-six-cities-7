@@ -6,7 +6,7 @@ import type { CommentEntity } from '../comment/comment.entity.js';
 import type { UserService } from '../user/user-service.interface.js';
 import type { CreateOfferDto } from './create-offer.dto.js';
 import type { UpdateOfferDto } from './update-offer.dto.js';
-import type { OfferDocument, OfferEntity } from './offer.entity.js';
+import { DEFAULT_OFFER_RATING, type OfferDocument, type OfferEntity } from './offer.entity.js';
 import { OfferServiceError, type OfferService } from './offer-service.interface.js';
 
 const DEFAULT_LIMIT = 60;
@@ -27,7 +27,7 @@ export class DefaultOfferService implements OfferService {
     @inject(Component.UserService) private readonly userService: UserService,
   ) {}
 
-  public async create(data: CreateOfferDto): Promise<OfferDocument> {
+  public async create(data: CreateOfferDto, initialRating = DEFAULT_OFFER_RATING): Promise<OfferDocument> {
     if (!isObjectIdOrHexString(data.author)) {
       throw new Error('Некорректный идентификатор автора предложения');
     }
@@ -35,7 +35,7 @@ export class DefaultOfferService implements OfferService {
     return this.offerModel.create({
       ...data,
       author: new Types.ObjectId(data.author),
-      rating: 0,
+      rating: initialRating,
       commentCount: 0,
       isFavorite: false,
     });
@@ -137,7 +137,7 @@ export class DefaultOfferService implements OfferService {
       { $group: { _id: null, rating: { $avg: '$rating' }, commentCount: { $sum: 1 } } },
     ]).exec();
     const commentCount = statistics?.commentCount ?? 0;
-    const rating = Number((statistics?.rating ?? 0).toFixed(1));
+    const rating = Number((statistics?.rating ?? DEFAULT_OFFER_RATING).toFixed(1));
 
     // Новые комментарии не должны перезаписать более свежий результат старым счётчиком.
     await this.offerModel.updateOne(
