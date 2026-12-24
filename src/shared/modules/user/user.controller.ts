@@ -36,7 +36,7 @@ export class UserController extends Controller {
       path: '/',
       middleware: [
         readSession,
-        { execute: this.requireAnonymous },
+        { execute: UserController.requireAnonymous },
         readAvatar,
         new ValidateDtoMiddleware(CreateUserRequestDto),
         new SaveAvatarMiddleware(this.uploadDirectory),
@@ -54,7 +54,7 @@ export class UserController extends Controller {
     });
   }
 
-  private requireAnonymous(_request: Request, response: Response, next: NextFunction): void {
+  private static requireAnonymous(_request: Request, response: Response, next: NextFunction): void {
     if (response.locals.userId) {
       throw new HttpError(StatusCodes.FORBIDDEN, 'Регистрация доступна только анонимным клиентам');
     }

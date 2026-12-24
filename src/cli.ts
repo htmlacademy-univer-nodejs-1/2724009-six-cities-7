@@ -5,8 +5,8 @@ import dotenv from 'dotenv';
 import type { Model } from 'mongoose';
 import { container } from './container.js';
 import { Component } from './shared/types/component.js';
-import { getConfiguredMongoURI } from './shared/helpers/get-mongo-uri.js';
-import type { Config } from './shared/libs/config/config.interface.js';
+import { getMongoURI } from './shared/helpers/get-mongo-uri.js';
+import { readMongoConfig } from './shared/libs/config/rest-config.js';
 import type { DatabaseClient } from './shared/libs/database-client/database-client.interface.js';
 import type { UserEntity, UserService } from './shared/modules/user/index.js';
 import type { OfferEntity, OfferService } from './shared/modules/offer/index.js';
@@ -17,7 +17,16 @@ const importCommand = new ImportCommand({
   databaseClient: container.get<DatabaseClient>(Component.DatabaseClient),
   userService: container.get<UserService>(Component.UserService),
   offerService: container.get<OfferService>(Component.OfferService),
-  getUri: () => getConfiguredMongoURI(container.get<Config>(Component.Config)),
+  getUri: () => {
+    const config = readMongoConfig();
+    return getMongoURI({
+      host: config.DB_HOST,
+      port: config.DB_PORT,
+      database: config.DB_NAME,
+      username: config.DB_USER,
+      password: config.DB_PASSWORD,
+    });
+  },
   getSalt: () => {
     dotenv.config({ quiet: true });
     const salt = process.env.SALT;

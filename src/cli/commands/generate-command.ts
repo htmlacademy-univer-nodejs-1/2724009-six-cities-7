@@ -60,7 +60,7 @@ export class GenerateCommand implements CliCommand {
     console.log(`${chalk.bold.magenta('Генерация TSV:')} ${chalk.yellow(filePath)}`);
 
     try {
-      await writer.write(this.generateOffers(generator, count));
+      await writer.write(GenerateCommand.generateOffers(generator, count));
     } catch (error: unknown) {
       if (error instanceof Error && 'code' in error && error.code === 'EEXIST') {
         throw new Error('Файл уже существует. Укажи другое имя TSV-файла');
@@ -72,7 +72,7 @@ export class GenerateCommand implements CliCommand {
     console.log(chalk.bold.green(`Сгенерировано предложений: ${count}`));
   }
 
-  private *generateOffers(generator: OfferGenerator, count: number): IterableIterator<Offer> {
+  private static *generateOffers(generator: OfferGenerator, count: number): IterableIterator<Offer> {
     for (let i = 0; i < count; i++) {
       yield generator.generate();
     }

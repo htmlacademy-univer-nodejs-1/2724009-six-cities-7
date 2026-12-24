@@ -14,10 +14,10 @@ export class TsvOfferWriter implements FileWriter<Offer> {
 
     const output = createWriteStream(this.filePath, { encoding: 'utf-8', flags: 'wx' });
 
-    await pipeline(this.toLines(offers), output);
+    await pipeline(TsvOfferWriter.toLines(offers), output);
   }
 
-  private async *toLines(offers: Iterable<Offer> | AsyncIterable<Offer>): AsyncIterableIterator<string> {
+  private static async *toLines(offers: Iterable<Offer> | AsyncIterable<Offer>): AsyncIterableIterator<string> {
     for await (const offer of offers) {
       yield `${offerToTsv(offer)}\n`;
     }

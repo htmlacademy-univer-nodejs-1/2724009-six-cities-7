@@ -12,9 +12,9 @@ const REQUEST_ERROR_MESSAGES: Partial<Record<number, string>> = {
 export class ExceptionFilter {
   constructor(private readonly logger: Logger) {}
 
-  public catch(error: unknown, request: Request, response: Response, next: NextFunction): void {
+  public handleError(error: unknown, request: Request, response: Response, next: NextFunction): void {
     const requestInfo = `${request.method} ${request.path}`;
-    const requestError = this.getRequestError(error);
+    const requestError = ExceptionFilter.getRequestError(error);
 
     if (requestError) {
       this.logger.warn(`${requestInfo} -> ${requestError.statusCode}: ${requestError.message}`);
@@ -36,13 +36,13 @@ export class ExceptionFilter {
     });
   }
 
-  private getRequestError(error: unknown): HttpError | undefined {
-    if (error instanceof HttpError && this.isClientStatus(error.statusCode)) {
+  private static getRequestError(error: unknown): HttpError | undefined {
+    if (error instanceof HttpError && ExceptionFilter.isClientStatus(error.statusCode)) {
       return error;
     }
 
     // Ошибки разбора запроса от Express, в том числе из express.json().
-    if (error instanceof Error && 'status' in error && this.isClientStatus(error.status)) {
+    if (error instanceof Error && 'status' in error && ExceptionFilter.isClientStatus(error.status)) {
       const message = 'type' in error && error.type === 'entity.parse.failed'
         ? 'Некорректный JSON в теле запроса'
         : REQUEST_ERROR_MESSAGES[error.status] ?? 'Некорректный запрос';
@@ -52,7 +52,8 @@ export class ExceptionFilter {
     return undefined;
   }
 
-  private isClientStatus(status: unknown): status is number {
-    return typeof status === 'number' && Number.isInteger(status) && status >= 400 && status < 500;
+  private static isClientStatus(status: unknown): status is number {
+    return typeof status === 'number' && Number.isInteger(status)
+      && status >= StatusCodes.BAD_REQUEST && status < StatusCodes.INTERNAL_SERVER_ERROR;
   }
 }

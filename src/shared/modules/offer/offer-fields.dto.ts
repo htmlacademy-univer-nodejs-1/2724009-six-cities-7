@@ -6,26 +6,27 @@ import {
 import { AMENITIES, type Amenity } from '../../../types/amenity.type.js';
 import { CITIES, type City } from '../../../types/city.type.js';
 import { HOUSING_TYPES, type HousingType } from '../../../types/housing-type.type.js';
+import { LOCATION_LIMITS, OFFER_LIMITS } from '../../../types/validation-limits.js';
 
 class LocationDto {
   @IsDefined()
   @IsNumber()
-  @Min(-90)
-  @Max(90)
+  @Min(LOCATION_LIMITS.latitude.min)
+  @Max(LOCATION_LIMITS.latitude.max)
   public latitude!: number;
 
   @IsDefined()
   @IsNumber()
-  @Min(-180)
-  @Max(180)
+  @Min(LOCATION_LIMITS.longitude.min)
+  @Max(LOCATION_LIMITS.longitude.max)
   public longitude!: number;
 }
 
 export class OfferFieldsDto {
-  @Length(10, 100)
+  @Length(OFFER_LIMITS.titleLength.min, OFFER_LIMITS.titleLength.max)
   public title!: string;
 
-  @Length(20, 1024)
+  @Length(OFFER_LIMITS.descriptionLength.min, OFFER_LIMITS.descriptionLength.max)
   public description!: string;
 
   @IsIn(CITIES)
@@ -36,8 +37,8 @@ export class OfferFieldsDto {
   public previewImage!: string;
 
   @IsArray()
-  @ArrayMinSize(6)
-  @ArrayMaxSize(6)
+  @ArrayMinSize(OFFER_LIMITS.imageCount)
+  @ArrayMaxSize(OFFER_LIMITS.imageCount)
   @IsString({ each: true })
   @Matches(/\S/, { each: true })
   public images!: string[];
@@ -49,22 +50,22 @@ export class OfferFieldsDto {
   public type!: HousingType;
 
   @IsInt()
-  @Min(1)
-  @Max(8)
+  @Min(OFFER_LIMITS.roomCount.min)
+  @Max(OFFER_LIMITS.roomCount.max)
   public roomCount!: number;
 
   @IsInt()
-  @Min(1)
-  @Max(10)
+  @Min(OFFER_LIMITS.guestCount.min)
+  @Max(OFFER_LIMITS.guestCount.max)
   public guestCount!: number;
 
   @IsNumber()
-  @Min(100)
-  @Max(100000)
+  @Min(OFFER_LIMITS.price.min)
+  @Max(OFFER_LIMITS.price.max)
   public price!: number;
 
   @IsArray()
-  @ArrayMinSize(1)
+  @ArrayMinSize(OFFER_LIMITS.minAmenities)
   @ArrayUnique()
   @IsIn(AMENITIES, { each: true })
   public amenities!: Amenity[];

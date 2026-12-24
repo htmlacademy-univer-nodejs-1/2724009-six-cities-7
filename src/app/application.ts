@@ -95,7 +95,7 @@ export class Application {
   private registerExceptionFilter(): void {
     const filter = new ExceptionFilter(this.logger);
     this.app.use((_request, _response, next) => next(new HttpError(StatusCodes.NOT_FOUND, 'Маршрут не найден')));
-    this.app.use(filter.catch.bind(filter));
+    this.app.use(filter.handleError.bind(filter));
   }
 
   private startServer(port: number): Promise<Server> {

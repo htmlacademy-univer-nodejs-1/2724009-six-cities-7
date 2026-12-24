@@ -12,6 +12,8 @@ import { OfferPreviewResponse } from './offer-preview.response.js';
 import type { OfferService } from './offer-service.interface.js';
 import { OfferResponse } from './offer.response.js';
 
+const OFFER_NOT_FOUND = 'Предложение не найдено';
+
 @injectable()
 export class FavoriteController extends Controller {
   constructor(
@@ -23,14 +25,14 @@ export class FavoriteController extends Controller {
     const requireSession = new AuthenticateMiddleware(sessionStore);
     const validateOfferId = new ValidateObjectIdMiddleware('offerId');
     const offerExists = new ValidateDocumentExistsMiddleware(
-      'offerId', (id) => this.offerService.exists(id), 'Предложение не найдено',
+      'offerId', (id) => this.offerService.exists(id), OFFER_NOT_FOUND,
     );
     this.addRoute({ method: 'get', path: '/', middleware: [requireSession], handler: this.index });
     this.addRoute({
       method: 'put', path: '/:offerId', middleware: [validateOfferId, requireSession, offerExists], handler: this.create,
     });
     this.addRoute({
-      method: 'delete', path: '/:offerId', middleware: [validateOfferId, requireSession, offerExists], handler: this.delete,
+      method: 'delete', path: '/:offerId', middleware: [validateOfferId, requireSession, offerExists], handler: this.remove,
     });
   }
 
@@ -54,14 +56,14 @@ export class FavoriteController extends Controller {
     if (!offer) {
       // Предложение могло исчезнуть между проверкой и добавлением в избранное.
       await this.userService.removeFavoriteOffer(userId, offerId);
-      this.offerNotFound(response);
+      response.status(StatusCodes.NOT_FOUND).json({ message: OFFER_NOT_FOUND });
       return;
     }
 
     this.ok(response, OfferResponse.fromOffer(offer));
   }
 
-  private async delete(request: Request, response: Response): Promise<void> {
+  private async remove(request: Request, response: Response): Promise<void> {
     const userId: string = response.locals.userId;
     const { offerId } = request.params;
 
@@ -71,9 +73,5 @@ export class FavoriteController extends Controller {
     }
 
     this.noContent(response);
-  }
-
-  private offerNotFound(response: Response): void {
-    response.status(StatusCodes.NOT_FOUND).json({ message: 'Предложение не найдено' });
   }
 }

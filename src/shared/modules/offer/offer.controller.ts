@@ -57,7 +57,7 @@ export class OfferController extends Controller {
       middleware: [validateOfferId, requireSession, new ValidateDtoMiddleware(OfferFieldsDto, true), offerExists],
       handler: this.update,
     });
-    this.addRoute({ method: 'delete', path: '/:offerId', middleware: [validateOfferId, requireSession, offerExists], handler: this.delete });
+    this.addRoute({ method: 'delete', path: '/:offerId', middleware: [validateOfferId, requireSession, offerExists], handler: this.remove });
   }
 
   private async index(request: Request, response: Response): Promise<void> {
@@ -114,7 +114,7 @@ export class OfferController extends Controller {
 
       this.created(response, OfferResponse.fromOffer(offer));
     } catch (error) {
-      throw this.toWriteError(error);
+      throw OfferController.toWriteError(error);
     }
   }
 
@@ -133,21 +133,21 @@ export class OfferController extends Controller {
 
       this.ok(response, OfferResponse.fromOffer(offer));
     } catch (error) {
-      throw this.toWriteError(error);
+      throw OfferController.toWriteError(error);
     }
   }
 
-  private async delete(request: Request, response: Response): Promise<void> {
+  private async remove(request: Request, response: Response): Promise<void> {
     try {
       const authorId: string = response.locals.userId;
       await this.offerService.deleteById(request.params.offerId, authorId);
       this.noContent(response);
     } catch (error) {
-      throw this.toWriteError(error);
+      throw OfferController.toWriteError(error);
     }
   }
 
-  private toWriteError(error: unknown): unknown {
+  private static toWriteError(error: unknown): unknown {
     if (error instanceof OfferServiceError) {
       return new HttpError(OFFER_ERROR_STATUS[error.code], error.message);
     }
