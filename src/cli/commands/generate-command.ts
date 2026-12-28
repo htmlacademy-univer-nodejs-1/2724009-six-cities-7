@@ -1,7 +1,7 @@
 import { extname } from 'node:path';
 import axios from 'axios';
 import chalk from 'chalk';
-import type { Offer } from '../../types/index.js';
+import type { MockServerData, Offer } from '../../types/index.js';
 import { OfferGenerator, parseMockServerData } from '../../shared/libs/offer-generator/index.js';
 import { TsvOfferWriter } from '../../shared/libs/file-writer/index.js';
 import type { CliCommand } from './cli-command.interface.js';
@@ -12,6 +12,27 @@ export class GenerateCommand implements CliCommand {
   public readonly name = '--generate';
 
   public async run(...args: string[]): Promise<void> {
+    const { count, filePath, url } = GenerateCommand.parseArguments(args);
+    const mockData = await GenerateCommand.fetchMockData(url);
+    const generator = new OfferGenerator(mockData);
+    const writer = new TsvOfferWriter(filePath);
+
+    console.log(`${chalk.bold.magenta('Генерация TSV:')} ${chalk.yellow(filePath)}`);
+
+    try {
+      await writer.write(GenerateCommand.generateOffers(generator, count));
+    } catch (error: unknown) {
+      if (error instanceof Error && 'code' in error && error.code === 'EEXIST') {
+        throw new Error('Файл уже существует. Укажи другое имя TSV-файла');
+      }
+
+      throw error;
+    }
+
+    console.log(chalk.bold.green(`Сгенерировано предложений: ${count}`));
+  }
+
+  private static parseArguments(args: string[]): { count: number; filePath: string; url: URL } {
     if (args.length !== 3 || args.some((arg) => !arg.trim())) {
       throw new Error('Использование: --generate <n> <filepath> <url>');
     }
@@ -39,6 +60,10 @@ export class GenerateCommand implements CliCommand {
       throw new Error('Адрес сервера должен использовать HTTP или HTTPS');
     }
 
+    return { count, filePath, url };
+  }
+
+  private static async fetchMockData(url: URL): Promise<MockServerData> {
     let responseData: unknown;
 
     try {
@@ -53,23 +78,7 @@ export class GenerateCommand implements CliCommand {
       throw error;
     }
 
-    const mockData = parseMockServerData(responseData);
-    const generator = new OfferGenerator(mockData);
-    const writer = new TsvOfferWriter(filePath);
-
-    console.log(`${chalk.bold.magenta('Генерация TSV:')} ${chalk.yellow(filePath)}`);
-
-    try {
-      await writer.write(GenerateCommand.generateOffers(generator, count));
-    } catch (error: unknown) {
-      if (error instanceof Error && 'code' in error && error.code === 'EEXIST') {
-        throw new Error('Файл уже существует. Укажи другое имя TSV-файла');
-      }
-
-      throw error;
-    }
-
-    console.log(chalk.bold.green(`Сгенерировано предложений: ${count}`));
+    return parseMockServerData(responseData);
   }
 
   private static *generateOffers(generator: OfferGenerator, count: number): IterableIterator<Offer> {

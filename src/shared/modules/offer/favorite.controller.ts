@@ -39,7 +39,7 @@ export class FavoriteController extends Controller {
   private async index(_request: Request, response: Response): Promise<void> {
     const userId: string = response.locals.userId;
     const offers = await this.offerService.findFavorites(userId);
-    this.ok(response, OfferPreviewResponse.fromOffers(offers));
+    Controller.ok(response, OfferPreviewResponse.fromOffers(offers));
   }
 
   private async create(request: Request, response: Response): Promise<void> {
@@ -47,7 +47,7 @@ export class FavoriteController extends Controller {
     const { offerId } = request.params;
 
     if (!await this.userService.addFavoriteOffer(userId, offerId)) {
-      this.unauthorized(response);
+      Controller.unauthorized(response);
       return;
     }
 
@@ -60,7 +60,7 @@ export class FavoriteController extends Controller {
       return;
     }
 
-    this.ok(response, OfferResponse.fromOffer(offer));
+    Controller.ok(response, OfferResponse.fromOffer(offer));
   }
 
   private async remove(request: Request, response: Response): Promise<void> {
@@ -68,10 +68,10 @@ export class FavoriteController extends Controller {
     const { offerId } = request.params;
 
     if (!await this.userService.removeFavoriteOffer(userId, offerId)) {
-      this.unauthorized(response);
+      Controller.unauthorized(response);
       return;
     }
 
-    this.noContent(response);
+    Controller.noContent(response);
   }
 }

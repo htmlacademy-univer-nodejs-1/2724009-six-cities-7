@@ -56,6 +56,33 @@ function parseChoice<T extends string>(value: string, allowed: readonly T[], fie
   return choice;
 }
 
+function parseDate(value: string): Date {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    throw new Error('Дата публикации: недопустимая дата');
+  }
+
+  return date;
+}
+
+function parseImages(value: string): string[] {
+  const images = value.split(';').map((image) => image.trim());
+  if (images.length !== OFFER_LIMITS.imageCount || images.some((image) => !image)) {
+    throw new Error(`Фотографии: требуется ровно ${OFFER_LIMITS.imageCount} непустых путей`);
+  }
+
+  return images;
+}
+
+function parseRating(value: string): number {
+  const rating = parseNumber(value, 'Рейтинг', RATING_LIMITS);
+  if (!Number.isInteger(rating * RATING_SCALE)) {
+    throw new Error('Рейтинг: допускается не более одного знака после точки');
+  }
+
+  return rating;
+}
+
 export function parseOffer(line: string): Offer {
   const fields = line.replace(/^\uFEFF/, '').replace(/\r$/, '').split('\t');
 
@@ -70,17 +97,8 @@ export function parseOffer(line: string): Offer {
     latitude, longitude,
   ] = fields;
 
-  const publishedAt = new Date(date);
-
-  if (Number.isNaN(publishedAt.getTime())) {
-    throw new Error('Дата публикации: недопустимая дата');
-  }
-
-  const images = imageList.split(';').map((image) => image.trim());
-
-  if (images.length !== OFFER_LIMITS.imageCount || images.some((image) => !image)) {
-    throw new Error(`Фотографии: требуется ровно ${OFFER_LIMITS.imageCount} непустых путей`);
-  }
+  const publishedAt = parseDate(date);
+  const images = parseImages(imageList);
 
   if (!previewImage.trim()) {
     throw new Error('Превью изображения: путь не должен быть пустым');
@@ -94,11 +112,7 @@ export function parseOffer(line: string): Offer {
     throw new Error('Аватар автора: требуется изображение .jpg или .png');
   }
 
-  const parsedRating = parseNumber(rating, 'Рейтинг', RATING_LIMITS);
-
-  if (!Number.isInteger(parsedRating * RATING_SCALE)) {
-    throw new Error('Рейтинг: допускается не более одного знака после точки');
-  }
+  const parsedRating = parseRating(rating);
 
   return {
     title: parseText(title, 'Название', OFFER_LIMITS.titleLength),

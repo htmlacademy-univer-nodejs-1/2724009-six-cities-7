@@ -14,19 +14,19 @@ export abstract class Controller implements ControllerInterface {
     this.router[method](path, ...callbacks, asyncHandler(handler.bind(this)));
   }
 
-  protected ok<T>(response: Response<T>, data: T): void {
+  protected static ok<T>(response: Response<T>, data: T): void {
     response.status(StatusCodes.OK).json(data);
   }
 
-  protected created<T>(response: Response<T>, data: T): void {
+  protected static created<T>(response: Response<T>, data: T): void {
     response.status(StatusCodes.CREATED).json(data);
   }
 
-  protected noContent(response: Response): void {
+  protected static noContent(response: Response): void {
     response.status(StatusCodes.NO_CONTENT).end();
   }
 
-  protected unauthorized(response: Response, message = 'Требуется действительный токен'): void {
+  protected static unauthorized(response: Response, message = 'Требуется действительный токен'): void {
     response.set('WWW-Authenticate', 'Bearer').status(StatusCodes.UNAUTHORIZED).json({ message });
   }
 }

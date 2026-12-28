@@ -74,7 +74,7 @@ export class OfferController extends Controller {
     }
 
     const offers = await this.offerService.find(limit, response.locals.userId);
-    this.ok(response, OfferPreviewResponse.fromOffers(offers));
+    Controller.ok(response, OfferPreviewResponse.fromOffers(offers));
   }
 
   private async premium(request: Request, response: Response): Promise<void> {
@@ -86,12 +86,12 @@ export class OfferController extends Controller {
     }
 
     const offers = await this.offerService.findPremiumByCity(city, response.locals.userId);
-    this.ok(response, OfferPreviewResponse.fromOffers(offers));
+    Controller.ok(response, OfferPreviewResponse.fromOffers(offers));
   }
 
   private show(_request: Request, response: Response): void {
     const offer: OfferDocument = response.locals.document;
-    this.ok(response, OfferResponse.fromOffer(offer));
+    Controller.ok(response, OfferResponse.fromOffer(offer));
   }
 
   private async create(
@@ -112,7 +112,7 @@ export class OfferController extends Controller {
         throw new Error('Не удалось получить созданное предложение');
       }
 
-      this.created(response, OfferResponse.fromOffer(offer));
+      Controller.created(response, OfferResponse.fromOffer(offer));
     } catch (error) {
       throw OfferController.toWriteError(error);
     }
@@ -131,7 +131,7 @@ export class OfferController extends Controller {
         return;
       }
 
-      this.ok(response, OfferResponse.fromOffer(offer));
+      Controller.ok(response, OfferResponse.fromOffer(offer));
     } catch (error) {
       throw OfferController.toWriteError(error);
     }
@@ -141,7 +141,7 @@ export class OfferController extends Controller {
     try {
       const authorId: string = response.locals.userId;
       await this.offerService.deleteById(request.params.offerId, authorId);
-      this.noContent(response);
+      Controller.noContent(response);
     } catch (error) {
       throw OfferController.toWriteError(error);
     }

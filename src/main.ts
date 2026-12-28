@@ -10,15 +10,29 @@ try {
 
   await application.init();
 
-  const shutdown = (): void => {
-    application.close().catch((error: unknown) => {
+  let isStopping = false;
+  const shutdown = async (signal: NodeJS.Signals): Promise<void> => {
+    if (isStopping) {
+      return;
+    }
+
+    isStopping = true;
+    logger.info(`Остановка приложения по сигналу ${signal}`);
+
+    try {
+      await application.close();
+    } catch (error) {
       logger.error(error instanceof Error ? error.message : 'Ошибка остановки приложения');
       process.exitCode = 1;
-    });
+    }
   };
 
-  process.once('SIGINT', shutdown);
-  process.once('SIGTERM', shutdown);
+  process.once('SIGINT', () => {
+    void shutdown('SIGINT');
+  });
+  process.once('SIGTERM', () => {
+    void shutdown('SIGTERM');
+  });
 } catch (error) {
   logger.error(error instanceof Error ? error.message : 'Ошибка инициализации приложения');
   process.exitCode = 1;
