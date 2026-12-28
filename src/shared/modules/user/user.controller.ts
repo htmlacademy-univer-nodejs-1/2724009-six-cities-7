@@ -36,7 +36,7 @@ export class UserController extends Controller {
       path: '/',
       middleware: [
         readSession,
-        { execute: this.requireAnonymous },
+        { execute: UserController.requireAnonymous },
         readAvatar,
         new ValidateDtoMiddleware(CreateUserRequestDto),
         new SaveAvatarMiddleware(this.uploadDirectory),
@@ -54,7 +54,7 @@ export class UserController extends Controller {
     });
   }
 
-  private requireAnonymous(_request: Request, response: Response, next: NextFunction): void {
+  private static requireAnonymous(_request: Request, response: Response, next: NextFunction): void {
     if (response.locals.userId) {
       throw new HttpError(StatusCodes.FORBIDDEN, 'Регистрация доступна только анонимным клиентам');
     }
@@ -91,7 +91,7 @@ export class UserController extends Controller {
       throw error;
     }
 
-    this.created(response, UserResponse.fromUser(user));
+    Controller.created(response, UserResponse.fromUser(user));
   }
 
   private async uploadAvatar(_request: Request, response: Response): Promise<void> {
@@ -108,7 +108,7 @@ export class UserController extends Controller {
       throw error;
     }
 
-    this.ok(response, UserResponse.fromUser(user));
+    Controller.ok(response, UserResponse.fromUser(user));
   }
 
   private async login(
@@ -118,14 +118,14 @@ export class UserController extends Controller {
     const user = await this.userService.verifyCredentials(request.body, this.config.get('SALT'));
 
     if (!user) {
-      this.unauthorized(response, 'Неверный email или пароль');
+      Controller.unauthorized(response, 'Неверный email или пароль');
       return;
     }
 
     const publicUser = UserResponse.fromUser(user);
     const token = this.sessionStore.create(publicUser.id);
     response.set('Cache-Control', 'no-store');
-    this.ok(response, { token, user: publicUser });
+    Controller.ok(response, { token, user: publicUser });
   }
 
   private async checkSession(_request: Request, response: Response): Promise<void> {
@@ -133,19 +133,19 @@ export class UserController extends Controller {
     const user = await this.userService.findById(userId);
 
     if (!user) {
-      this.unauthorized(response);
+      Controller.unauthorized(response);
       return;
     }
 
-    this.ok(response, UserResponse.fromUser(user));
+    Controller.ok(response, UserResponse.fromUser(user));
   }
 
   private logout(request: Request, response: Response): void {
     if (!this.sessionStore.revoke(request.get('authorization'))) {
-      this.unauthorized(response);
+      Controller.unauthorized(response);
       return;
     }
 
-    this.noContent(response);
+    Controller.noContent(response);
   }
 }

@@ -1,12 +1,15 @@
 import type { Format, Schema } from 'convict';
 
-export type RestSchema = {
-  PORT: number;
+export type MongoSchema = {
   DB_HOST: string;
   DB_PORT: number;
   DB_NAME: string;
   DB_USER: string;
   DB_PASSWORD: string;
+};
+
+export type RestSchema = MongoSchema & {
+  PORT: number;
   SALT: string;
   UPLOAD_DIRECTORY: string;
 };
@@ -27,13 +30,7 @@ function validateNonEmptyString(value: unknown): void {
   }
 }
 
-export const restSchema: Schema<RestSchema> = {
-  PORT: {
-    doc: 'Порт приложения',
-    format: 'server-port',
-    default: null,
-    env: 'PORT',
-  },
+export const mongoSchema = {
   DB_HOST: {
     doc: 'IP-адрес сервера базы данных',
     format: 'ipaddress',
@@ -65,6 +62,18 @@ export const restSchema: Schema<RestSchema> = {
     env: 'MONGO_INITDB_ROOT_PASSWORD',
     sensitive: true,
   },
+} satisfies Schema<MongoSchema>;
+
+export const restSchema: Schema<RestSchema> = {
+  ...mongoSchema,
+  DB_PORT: { ...mongoSchema.DB_PORT, default: null },
+  DB_NAME: { ...mongoSchema.DB_NAME, default: null },
+  PORT: {
+    doc: 'Порт приложения',
+    format: 'server-port',
+    default: null,
+    env: 'PORT',
+  },
   SALT: {
     doc: 'Соль для хеширования паролей',
     format: (value: unknown): void => {
@@ -83,7 +92,7 @@ export const restSchema: Schema<RestSchema> = {
         throw new Error('UPLOAD_DIRECTORY должна быть непустой строкой');
       }
     },
-    default: 'generated/avatars',
+    default: null,
     env: 'UPLOAD_DIRECTORY',
   },
 };

@@ -25,20 +25,7 @@ export class ImportCommand implements CliCommand {
   constructor(private readonly dependencies: ImportDependencies) {}
 
   public async run(...args: string[]): Promise<void> {
-    if (args.length < 1 || args.length > 2 || args.some((arg) => !arg.trim())) {
-      throw new Error('Использование: --import <path> [mongodb-uri]');
-    }
-
-    const [filePath, uriArgument] = args;
-
-    if (extname(filePath).toLowerCase() !== '.tsv') {
-      throw new Error('Для импорта требуется файл с расширением .tsv');
-    }
-
-    if (uriArgument && !/^mongodb(?:\+srv)?:\/\//.test(uriArgument)) {
-      throw new Error('Строка подключения должна начинаться с mongodb:// или mongodb+srv://');
-    }
-
+    const { filePath, uriArgument } = ImportCommand.parseArguments(args);
     await access(filePath, constants.R_OK);
 
     const { databaseClient, userService, offerService, getUri, getSalt, initializeModels } = this.dependencies;
@@ -78,5 +65,22 @@ export class ImportCommand implements CliCommand {
 
     console.log(chalk.bold.green(`Импортировано предложений: ${count}`));
     console.log(chalk.bold.green(`Создано пользователей: ${userCount}`));
+  }
+
+  private static parseArguments(args: string[]): { filePath: string; uriArgument?: string } {
+    if (args.length < 1 || args.length > 2 || args.some((arg) => !arg.trim())) {
+      throw new Error('Использование: --import <path> [mongodb-uri]');
+    }
+
+    const [filePath, uriArgument] = args;
+    if (extname(filePath).toLowerCase() !== '.tsv') {
+      throw new Error('Для импорта требуется файл с расширением .tsv');
+    }
+
+    if (uriArgument && !/^mongodb(?:\+srv)?:\/\//.test(uriArgument)) {
+      throw new Error('Строка подключения должна начинаться с mongodb:// или mongodb+srv://');
+    }
+
+    return { filePath, uriArgument };
   }
 }

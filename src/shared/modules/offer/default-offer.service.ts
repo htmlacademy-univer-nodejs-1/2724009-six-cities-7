@@ -1,6 +1,7 @@
 import { isObjectIdOrHexString, Types, type Model } from 'mongoose';
 import { inject, injectable } from 'inversify';
 import type { City } from '../../../types/city.type.js';
+import { OFFER_LIMITS } from '../../../types/validation-limits.js';
 import { Component } from '../../types/component.js';
 import type { CommentEntity } from '../comment/comment.entity.js';
 import type { UserService } from '../user/user-service.interface.js';
@@ -9,8 +10,7 @@ import type { UpdateOfferDto } from './update-offer.dto.js';
 import { DEFAULT_OFFER_RATING, type OfferDocument, type OfferEntity } from './offer.entity.js';
 import { OfferServiceError, type OfferService } from './offer-service.interface.js';
 
-const DEFAULT_LIMIT = 60;
-const PREMIUM_LIMIT = 3;
+const OFFER_LIST_LIMITS = { standard: 60, premium: 3 } as const;
 const PREVIEW_FIELDS = 'title price type isFavorite publishedAt city previewImage isPremium rating commentCount';
 const UPDATE_FIELDS = [
   'title', 'description', 'city', 'previewImage', 'images', 'isPremium',
@@ -55,7 +55,7 @@ export class DefaultOfferService implements OfferService {
     return offer;
   }
 
-  public async find(limit = DEFAULT_LIMIT, viewerId?: string): Promise<OfferDocument[]> {
+  public async find(limit: number = OFFER_LIST_LIMITS.standard, viewerId?: string): Promise<OfferDocument[]> {
     if (!Number.isSafeInteger(limit) || limit < 1) {
       throw new Error('Количество предложений должно быть положительным целым числом');
     }
@@ -77,7 +77,7 @@ export class DefaultOfferService implements OfferService {
     const offers = await this.offerModel.find({ city, isPremium: true })
       .select(PREVIEW_FIELDS)
       .sort({ publishedAt: -1, _id: -1 })
-      .limit(PREMIUM_LIMIT)
+      .limit(OFFER_LIST_LIMITS.premium)
       .exec();
 
     return this.setFavoriteStatus(offers, viewerId);
@@ -137,7 +137,7 @@ export class DefaultOfferService implements OfferService {
       { $group: { _id: null, rating: { $avg: '$rating' }, commentCount: { $sum: 1 } } },
     ]).exec();
     const commentCount = statistics?.commentCount ?? 0;
-    const rating = Number((statistics?.rating ?? DEFAULT_OFFER_RATING).toFixed(1));
+    const rating = Number((statistics?.rating ?? DEFAULT_OFFER_RATING).toFixed(OFFER_LIMITS.ratingDecimalPlaces));
 
     // Новые комментарии не должны перезаписать более свежий результат старым счётчиком.
     await this.offerModel.updateOne(
@@ -160,9 +160,10 @@ export class DefaultOfferService implements OfferService {
 
   private async setFavoriteStatus(offers: OfferDocument[], userId?: string): Promise<OfferDocument[]> {
     const user = userId ? await this.userService.findById(userId) : null;
+    const favoriteOfferIds = new Set(user?.favoriteOffers.map((id) => id.toString()));
 
     offers.forEach((offer) => {
-      offer.isFavorite = user?.favoriteOffers.some((id) => id.equals(offer._id)) ?? false;
+      offer.isFavorite = favoriteOfferIds.has(offer._id.toString());
     });
 
     return offers;

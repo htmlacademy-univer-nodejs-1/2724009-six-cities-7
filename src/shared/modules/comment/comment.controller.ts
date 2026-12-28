@@ -50,7 +50,7 @@ export class CommentController extends Controller {
   private async index(request: Request, response: Response): Promise<void> {
     const { offerId } = request.params;
     const comments = await this.commentService.findByOfferId(offerId);
-    this.ok(response, comments.map(CommentResponse.fromComment));
+    Controller.ok(response, comments.map(CommentResponse.fromComment));
   }
 
   private async create(request: Request<Request['params'], unknown, CreateCommentRequestDto>, response: Response): Promise<void> {
@@ -59,7 +59,7 @@ export class CommentController extends Controller {
     const author: string = response.locals.userId;
     try {
       const comment = await this.commentService.create({ text, rating, offer: offerId, author });
-      this.created(response, CommentResponse.fromComment(comment));
+      Controller.created(response, CommentResponse.fromComment(comment));
     } catch (error) {
       if (error instanceof OfferServiceError && error.code === 'not-found') {
         throw new HttpError(StatusCodes.NOT_FOUND, error.message);

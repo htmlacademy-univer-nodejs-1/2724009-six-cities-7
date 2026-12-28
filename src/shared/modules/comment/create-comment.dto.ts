@@ -1,12 +1,13 @@
 import { IsNumber, Length, Max, Min } from 'class-validator';
+import { COMMENT_LIMITS, RATING_LIMITS } from '../../../types/validation-limits.js';
 
 export class CreateCommentRequestDto {
-  @Length(5, 1024)
+  @Length(COMMENT_LIMITS.textLength.min, COMMENT_LIMITS.textLength.max)
   public text!: string;
 
   @IsNumber()
-  @Min(1)
-  @Max(5)
+  @Min(RATING_LIMITS.min)
+  @Max(RATING_LIMITS.max)
   public rating!: number;
 }
 

@@ -3,6 +3,10 @@ import { CITIES } from '../../../types/city.type.js';
 import { HOUSING_TYPES } from '../../../types/housing-type.type.js';
 import type { Offer } from '../../../types/offer.type.js';
 import { USER_TYPES } from '../../../types/user.type.js';
+import { LOCATION_LIMITS, OFFER_LIMITS, RATING_LIMITS, USER_LIMITS } from '../../../types/validation-limits.js';
+
+const TSV_COLUMN_COUNT = 21;
+const RATING_SCALE = 10 ** OFFER_LIMITS.ratingDecimalPlaces;
 
 type Limits = {
   min: number;
@@ -52,11 +56,38 @@ function parseChoice<T extends string>(value: string, allowed: readonly T[], fie
   return choice;
 }
 
+function parseDate(value: string): Date {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    throw new Error('Дата публикации: недопустимая дата');
+  }
+
+  return date;
+}
+
+function parseImages(value: string): string[] {
+  const images = value.split(';').map((image) => image.trim());
+  if (images.length !== OFFER_LIMITS.imageCount || images.some((image) => !image)) {
+    throw new Error(`Фотографии: требуется ровно ${OFFER_LIMITS.imageCount} непустых путей`);
+  }
+
+  return images;
+}
+
+function parseRating(value: string): number {
+  const rating = parseNumber(value, 'Рейтинг', RATING_LIMITS);
+  if (!Number.isInteger(rating * RATING_SCALE)) {
+    throw new Error('Рейтинг: допускается не более одного знака после точки');
+  }
+
+  return rating;
+}
+
 export function parseOffer(line: string): Offer {
   const fields = line.replace(/^\uFEFF/, '').replace(/\r$/, '').split('\t');
 
-  if (fields.length !== 21) {
-    throw new Error(`Ожидается 21 поле, разделённое табуляцией; получено ${fields.length}`);
+  if (fields.length !== TSV_COLUMN_COUNT) {
+    throw new Error(`Ожидается ${TSV_COLUMN_COUNT} поле, разделённое табуляцией; получено ${fields.length}`);
   }
 
   const [
@@ -66,17 +97,8 @@ export function parseOffer(line: string): Offer {
     latitude, longitude,
   ] = fields;
 
-  const publishedAt = new Date(date);
-
-  if (Number.isNaN(publishedAt.getTime())) {
-    throw new Error('Дата публикации: недопустимая дата');
-  }
-
-  const images = imageList.split(';').map((image) => image.trim());
-
-  if (images.length !== 6 || images.some((image) => !image)) {
-    throw new Error('Фотографии: требуется ровно 6 непустых путей');
-  }
+  const publishedAt = parseDate(date);
+  const images = parseImages(imageList);
 
   if (!previewImage.trim()) {
     throw new Error('Превью изображения: путь не должен быть пустым');
@@ -90,15 +112,11 @@ export function parseOffer(line: string): Offer {
     throw new Error('Аватар автора: требуется изображение .jpg или .png');
   }
 
-  const parsedRating = parseNumber(rating, 'Рейтинг', { min: 1, max: 5 });
-
-  if (!Number.isInteger(parsedRating * 10)) {
-    throw new Error('Рейтинг: допускается не более одного знака после точки');
-  }
+  const parsedRating = parseRating(rating);
 
   return {
-    title: parseText(title, 'Название', { min: 10, max: 100 }),
-    description: parseText(description, 'Описание', { min: 20, max: 1024 }),
+    title: parseText(title, 'Название', OFFER_LIMITS.titleLength),
+    description: parseText(description, 'Описание', OFFER_LIMITS.descriptionLength),
     publishedAt,
     city: parseChoice(city, CITIES, 'Город'),
     previewImage: previewImage.trim(),
@@ -107,21 +125,21 @@ export function parseOffer(line: string): Offer {
     isFavorite: parseBoolean(isFavorite, 'Избранное'),
     rating: parsedRating,
     type: parseChoice(housingType, HOUSING_TYPES, 'Тип жилья'),
-    roomCount: parseNumber(roomCount, 'Количество комнат', { min: 1, max: 8, integer: true }),
-    guestCount: parseNumber(guestCount, 'Количество гостей', { min: 1, max: 10, integer: true }),
-    price: parseNumber(price, 'Стоимость аренды', { min: 100, max: 100000 }),
+    roomCount: parseNumber(roomCount, 'Количество комнат', OFFER_LIMITS.roomCount),
+    guestCount: parseNumber(guestCount, 'Количество гостей', OFFER_LIMITS.guestCount),
+    price: parseNumber(price, 'Стоимость аренды', OFFER_LIMITS.price),
     amenities: amenityList.split(';').map((amenity) => parseChoice(amenity.trim(), AMENITIES, 'Удобства')),
     author: {
-      name: parseText(name, 'Имя автора', { min: 1, max: 15 }),
+      name: parseText(name, 'Имя автора', USER_LIMITS.nameLength),
       email,
       avatarUrl: avatarUrl || undefined,
-      password: parseText(password, 'Пароль автора', { min: 6, max: 12 }),
+      password: parseText(password, 'Пароль автора', USER_LIMITS.passwordLength),
       type: parseChoice(userType, USER_TYPES, 'Тип пользователя'),
     },
     commentCount: 0,
     location: {
-      latitude: parseNumber(latitude, 'Широта', { min: -90, max: 90 }),
-      longitude: parseNumber(longitude, 'Долгота', { min: -180, max: 180 }),
+      latitude: parseNumber(latitude, 'Широта', LOCATION_LIMITS.latitude),
+      longitude: parseNumber(longitude, 'Долгота', LOCATION_LIMITS.longitude),
     },
   };
 }
